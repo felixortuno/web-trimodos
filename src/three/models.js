@@ -203,33 +203,87 @@ function wheel(r = 0.5, w = 0.4) {
   return g;
 }
 
-// ---------- Camión (tractora blanca tipo flota + portacontenedores) ----------
-export function makeTruck() {
+// ---------- Camión (tractora blanca de techo alto + portacontenedores) ----------
+// rearLogo: imagen del logo del grupo para la trasera del deflector (zona visible por encima del contenedor)
+function rearPanelTexture(logoImg) {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 1536; const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 0, c.height); g.addColorStop(0, '#f6f6f3'); g.addColorStop(1, '#e9e9e5');
+  x.fillStyle = g; x.fillRect(0, 0, c.width, c.height);
+  // costuras de panel
+  x.fillStyle = 'rgba(0,0,0,.08)'; [520, 1010].forEach((y) => x.fillRect(0, y, c.width, 4));
+  if (logoImg) {
+    const k = Math.min(860 / logoImg.width, 300 / logoImg.height); const w = logoImg.width * k, h = logoImg.height * k;
+    x.drawImage(logoImg, (c.width - w) / 2, 120, w, h);
+  }
+  // franja amarilla inferior del deflector
+  x.fillStyle = '#F8D800'; x.fillRect(0, 470, c.width, 22);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+
+export function makeTruck(rearLogo) {
   const g = new THREE.Group();
   const wheels = [];
   const mW = mat(C.white, { roughness: 0.22, metalness: 0.2 });
   const mDark = mat(C.graphite);
-  // cabina (frontal hacia +X)
-  const cab = new THREE.Mesh(new RoundedBoxGeometry(2.3, 2.9, 2.5, 4, 0.18), mW);
-  cab.castShadow = true; cab.position.set(3.25, 2.55, 0); g.add(cab);
-  const roof = new THREE.Mesh(new RoundedBoxGeometry(1.8, 0.7, 2.4, 3, 0.15), mW); roof.position.set(3.0, 4.2, 0); g.add(roof);
-  const glass = box(0.05, 1.05, 2.2, mat(0x17232c, { metalness: 0.7, roughness: 0.12 })); glass.position.set(4.41, 3.2, 0); g.add(glass);
-  const sideGlass = box(0.9, 0.8, 2.52, mat(0x17232c, { metalness: 0.7, roughness: 0.12 })); sideGlass.position.set(3.8, 3.25, 0); g.add(sideGlass);
-  const grille = box(0.06, 1.0, 1.7, mDark); grille.position.set(4.42, 2.1, 0); g.add(grille);
-  for (let i = 0; i < 4; i++) { const sl = box(0.07, 0.06, 1.6, mat(0x8d9196, { metalness: 0.8 })); sl.position.set(4.44, 1.75 + i * 0.22, 0); g.add(sl); }
-  const bumper = box(0.4, 0.45, 2.5, mDark); bumper.position.set(4.25, 1.15, 0); g.add(bumper);
+  const mBlack = mat(0x161718, { roughness: 0.7 });
+  const chrome = mat(0xd6d9dc, { metalness: 0.95, roughness: 0.15 });
+  const glassM = mat(0x17232c, { metalness: 0.7, roughness: 0.08 });
+  const CX = 3.25; // centro de la cabina en X (frontal hacia +X)
+
+  // cabina
+  const cab = new THREE.Mesh(new RoundedBoxGeometry(2.3, 2.55, 2.5, 4, 0.16), mW);
+  cab.castShadow = true; cab.position.set(CX, 2.38, 0); g.add(cab);
+  // techo alto + deflector aerodinámico (asoma por encima del contenedor)
+  const roof = new THREE.Mesh(new RoundedBoxGeometry(2.2, 1.35, 2.46, 4, 0.22), mW); roof.castShadow = true; roof.position.set(CX - 0.05, 4.28, 0); g.add(roof);
+  const nose = new THREE.Mesh(new RoundedBoxGeometry(0.9, 0.9, 2.3, 3, 0.3), mW); nose.position.set(CX + 0.75, 4.05, 0); nose.rotation.z = -0.5; g.add(nose);
+  // parabrisas, ventanillas, visera y barra de luces
+  const ws = box(0.05, 1.05, 2.2, glassM); ws.position.set(CX + 1.16, 3.0, 0); ws.rotation.z = 0.06; g.add(ws);
+  for (const sz of [-1, 1]) { const sw = box(0.95, 0.85, 0.04, glassM); sw.position.set(CX + 0.55, 3.05, sz * 1.255); g.add(sw); }
+  const visor = box(0.35, 0.1, 2.3, mDark); visor.position.set(CX + 1.25, 3.62, 0); g.add(visor);
+  const lightBar = box(0.12, 0.12, 1.6, mDark); lightBar.position.set(CX + 1.05, 4.78, 0); g.add(lightBar);
+  const amberM = new THREE.MeshStandardMaterial({ color: 0xffb020, emissive: 0xff9a00, emissiveIntensity: 0.5 });
+  for (let i = -2; i <= 2; i++) { const l = box(0.06, 0.08, 0.16, amberM); l.position.set(CX + 1.12, 4.78, i * 0.32); g.add(l); }
+  // calandra cromada, paragolpes, faros
+  const grille = box(0.06, 1.0, 1.7, mBlack); grille.position.set(CX + 1.17, 2.0, 0); g.add(grille);
+  for (let i = 0; i < 5; i++) { const sl = box(0.07, 0.05, 1.62, chrome); sl.position.set(CX + 1.19, 1.62 + i * 0.19, 0); g.add(sl); }
+  const bumper = box(0.42, 0.5, 2.52, mDark); bumper.position.set(CX + 1.02, 1.08, 0); g.add(bumper);
+  const headM = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff6e0, emissiveIntensity: 0.9, roughness: 0.1 });
   for (const sz of [-1, 1]) {
-    const l = box(0.06, 0.18, 0.45, mat(0xffffff, { emissive: 0xffffff, emissiveIntensity: 0.6 })); l.position.set(4.46, 1.42, sz * 0.95); g.add(l);
-    const mirror = box(0.12, 0.6, 0.12, mDark); mirror.position.set(4.2, 3.2, sz * 1.45); g.add(mirror);
+    const hl = box(0.06, 0.2, 0.5, headM); hl.position.set(CX + 1.24, 1.42, sz * 0.92); g.add(hl);
+    // retrovisores con brazo
+    const arm = box(0.5, 0.06, 0.06, mDark); arm.position.set(CX + 1.05, 3.35, sz * 1.42); g.add(arm);
+    const mirror = box(0.12, 0.62, 0.2, mDark); mirror.position.set(CX + 1.3, 3.15, sz * 1.62); g.add(mirror);
+    // franja de marca y escalones
+    const stripe = box(2.2, 0.1, 0.02, mat(C.yellow)); stripe.position.set(CX, 1.32, sz * 1.262); g.add(stripe);
+    for (const sy of [0.75, 1.15]) { const st = box(0.55, 0.06, 0.3, chrome); st.position.set(CX + 0.55, sy, sz * 1.18); g.add(st); }
   }
-  // franja de marca
-  for (const sz of [-1, 1]) { const s = box(2.2, 0.12, 0.02, mat(C.yellow)); s.position.set(3.25, 1.5, sz * 1.26); g.add(s); }
-  // chasis
+  // trasera de la cabina con el logo del grupo (mira hacia el contenedor; la parte alta asoma por encima)
+  if (rearLogo) {
+    const rt = rearPanelTexture(rearLogo);
+    const rm = new THREE.MeshStandardMaterial({ map: rt, emissiveMap: rt, emissive: 0xffffff, emissiveIntensity: 0.22, roughness: 0.3, metalness: 0.1 });
+    const rp = new THREE.Mesh(new THREE.PlaneGeometry(2.32, 3.48), rm);
+    rp.position.set(CX - 1.16, 3.2, 0); rp.rotation.y = -Math.PI / 2; g.add(rp);
+  }
+  // escape cromado detrás de la cabina
+  const exh = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 3.2, 14), chrome); exh.position.set(CX - 1.28, 3.0, -1.12); g.add(exh);
+  const exhCap = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.09, 0.25, 14), mBlack); exhCap.position.set(CX - 1.28, 4.72, -1.12); g.add(exhCap);
+
+  // chasis, quinta rueda, depósito y faldones
   const chassis = box(12.2, 0.35, 1.1, mDark); chassis.position.set(-1.6, 1.05, 0); g.add(chassis);
+  const fifth = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.12, 24), mBlack); fifth.position.set(0.9, 1.3, 0); g.add(fifth);
   const deck = box(6.4, 0.25, 2.4, mat(0x3a3b3d)); deck.position.set(-3.6, 1.35, 0); g.add(deck);
-  const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 1.3, 16), mat(0xb9bcbf, { metalness: 0.8, roughness: 0.25 }));
-  tank.rotation.z = Math.PI / 2; tank.position.set(1.5, 0.9, 0.85); g.add(tank);
-  for (const x of [3.6, 0.9, -0.4, -5.2, -6.4]) for (const sz of [-1, 1]) {
+  for (const sz of [-1, 1]) {
+    const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 1.4, 20), chrome);
+    tank.rotation.z = Math.PI / 2; tank.position.set(1.7, 0.9, sz * 0.88); g.add(tank);
+    const skirt = box(1.3, 0.5, 0.05, mDark); skirt.position.set(2.0, 0.78, sz * 1.2); g.add(skirt);
+    // guardabarros sobre las ruedas traseras de la tractora
+    const fender = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.66, 0.5, 20, 1, true, Math.PI / 2, Math.PI), mBlack);
+    fender.rotation.x = Math.PI / 2; fender.position.set(0.25, 0.55, sz * 1.05); g.add(fender);
+    // pilotos traseros del remolque
+    const tl = box(0.05, 0.14, 0.3, new THREE.MeshStandardMaterial({ color: 0xd0201a, emissive: 0x900000, emissiveIntensity: 0.6 }));
+    tl.position.set(-6.82, 1.15, sz * 1.0); g.add(tl);
+  }
+  for (const x of [CX + 0.35, 0.9, -0.4, -5.2, -6.4]) for (const sz of [-1, 1]) {
     const w = wheel(0.52, 0.42); w.position.set(x, 0.52, sz * 1.05); g.add(w); wheels.push(w);
   }
   g.userData = { wheels, deckY: 1.48, deckX: -3.6 };

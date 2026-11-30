@@ -114,7 +114,7 @@ export function createWorld(canvas, { logoImg, truckDecal, isMobile }) {
   craneB.userData.setCable(6);
 
   // ---- Vehículos ----
-  const truck = makeTruck(); truck.position.set(TRUCK_X0, 0, Z_ROAD); scene.add(truck);
+  const truck = makeTruck(logoImg); truck.position.set(TRUCK_X0, 0, Z_ROAD); scene.add(truck);
   const train = makeTrain(); train.position.set(TRAIN_X0, 0, Z_RAIL); scene.add(train);
   const ship = mergeStatic(makeShip()); ship.position.set(SHIP_X0, 0, Z_SHIP); scene.add(ship);
 
@@ -253,6 +253,13 @@ export function createWorld(canvas, { logoImg, truckDecal, isMobile }) {
       const mz = W < 700 ? 1.5 : 1;
       tPos.set(bx - 4 - lift * 6, by + 4.5 + lift * 9 + sea * 5, bz + (30 + lift * 16 + sea * 16) * mz);
       tLook.set(bx + 1, by - 4.5 - sea * 2, bz);
+      // al arrancar la ruta: vista de tres cuartos trasera para ver el logo de la tractora
+      const rear = Math.sin(seg(q, 0.07, 0.22) * Math.PI);
+      if (rear > 0) {
+        const cabX = truck.position.x + 3.25;
+        tPos.lerp(new THREE.Vector3(cabX - 12.5, 7.6, Z_ROAD + 3.2 * mz), rear);
+        tLook.lerp(new THREE.Vector3(cabX - 1.2, 3.2, Z_ROAD + 0.4), rear);
+      }
     };
     if (q <= 0) {
       heroCam();
