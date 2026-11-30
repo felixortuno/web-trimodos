@@ -1,7 +1,12 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import {
   CONT, makeContainer, makeGantry, makeTruck, makeTrain, makeShip,
-  makeGround, makeRoad, makeRails, makeQuay, makeStack, makeWarehouse,
+  makeGround, makeRoad, makeRails, makeQuay, makeStack, makeWarehouse, makeVilarealOffice,
 } from './models.js';
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -24,9 +29,10 @@ export function createWorld(canvas, { logoImg, isMobile }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isMobile, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobile ? 1.5 : 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
-  renderer.shadowMap.enabled = !isMobile;
+  // corrección de color neutra (Khronos PBR Neutral): respeta los colores de marca sin saturarlos
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 0.92;
+  renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
   const BG = new THREE.Color(0xF3F2EE);
@@ -36,13 +42,19 @@ export function createWorld(canvas, { logoImg, isMobile }) {
 
   const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 900);
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xd9d4c8, 1.25));
-  const sun = new THREE.DirectionalLight(0xffffff, 2.1);
+  // iluminación de entorno: reflejos reales en pintura, metal y cristal
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.32;
+  scene.add(new THREE.HemisphereLight(0xf4f1ea, 0xb8b0a0, 0.35));
+  const sun = new THREE.DirectionalLight(0xfff1dc, 2.4);
   sun.position.set(30, 50, 35);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(isMobile ? 1024 : 4096, isMobile ? 1024 : 4096);
+  sun.shadow.radius = 4;
   Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 160 });
-  sun.shadow.bias = -0.0004;
+  sun.shadow.bias = -0.0003;
+  sun.shadow.normalBias = 0.035;
   scene.add(sun, sun.target);
 
   // ---- Escenario ----
@@ -51,8 +63,10 @@ export function createWorld(canvas, { logoImg, isMobile }) {
   scene.add(makeRails(TRAIN_X0 - 40, TRAIN_X1 + 40, Z_RAIL));
   const quay = makeQuay(SHIP_X0 - 40, SHIP_X0 + SHIP_RUN + 140, Z_QUAY);
   scene.add(quay);
-  scene.add(makeWarehouse(-40, -80, 64, 30, 12));
-  scene.add(makeWarehouse(70, -90, 80, 34, 13));
+  // primera oficina de Vila-real, detrás de la grúa, con su tramo de vía delante
+  const office = makeVilarealOffice(); office.position.set(-6, 0, -30); scene.add(office);
+  scene.add(makeRails(-70, 70, -19));
+  scene.add(makeWarehouse(150, -100, 80, 34, 13));
   scene.add(makeStack(110, -16, 3, 2, 1));
   scene.add(makeStack(220, -16, 4, 2, 2));
   scene.add(makeStack(TRAIN_X1 - 50, 14, 5, 3, 3));
@@ -86,9 +100,24 @@ export function createWorld(canvas, { logoImg, isMobile }) {
   let W = 1, H = 1, time = 0, lastTruckX = TRUCK_X0, truckDist = 0, lastTrainX = TRAIN_X0, trainDist = 0;
   let paused = false;
 
+  // postproceso en escritorio: oclusión ambiental (sombras de contacto en esquinas y uniones)
+  let composer = null, gtao = null;
+  if (!isMobile) {
+    const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+    composer = new EffectComposer(renderer, rt);
+    composer.addPass(new RenderPass(scene, camera));
+    gtao = new GTAOPass(scene, camera, 1, 1);
+    gtao.updateGtaoMaterial({ radius: 1.6, distanceExponent: 1.4, thickness: 1.5, scale: 1.2, samples: 16 });
+    gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
+    gtao.blendIntensity = 0.85;
+    composer.addPass(gtao);
+    composer.addPass(new OutputPass());
+  }
+
   function resize() {
     W = window.innerWidth; H = window.innerHeight;
     renderer.setSize(W, H, false);
+    if (composer) { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(W, H); }
     camera.aspect = W / H;
     camera.fov = W < 700 ? 48 : 32;
     camera.updateProjectionMatrix();
@@ -107,7 +136,7 @@ export function createWorld(canvas, { logoImg, isMobile }) {
     // ================= HERO =================
     // a) baja el spreader · b) la I sube al gancho y se convierte en contenedor
     // c) se iza · d) el carro se desplaza · e) se posa sobre el camión · f) suelta
-    const TROLLEY_Y = G.height + 0.2;
+    const TROLLEY_Y = G.trolleyY;
     const DECK_TOP = truck.userData.deckY;
     const lowLen = TROLLEY_Y - (boxOnDeck(DECK_TOP) + CONT.H / 2 + 0.18);
     let cable, trolleyX;
@@ -177,13 +206,13 @@ export function createWorld(canvas, { logoImg, isMobile }) {
         const from = new THREE.Vector3(TRUCK_STOP + truck.userData.deckX, boxOnDeck(DECK_TOP), Z_ROAD);
         p = from.clone().lerp(onTrain, tA); p.y += Math.sin(tA * Math.PI) * 7;
         craneA.userData.trolley.position.x = -(p.z - craneA.position.z) / 0.85;
-        craneA.userData.setCable(clamp((craneA.userData.height + 0.2) - (p.y + CONT.H / 2) / 0.85, 1, 20));
+        craneA.userData.setCable(clamp(craneA.userData.trolleyY - (p.y + CONT.H / 2) / 0.85, 1, 22));
       } else if (q < 0.62) p = onTrain;
       else if (q < 0.71) {
         const from = new THREE.Vector3(TRAIN_X1 + SLOT_WAGON, boxOnDeck(train.userData.deckY), Z_RAIL);
         p = from.clone().lerp(onShip, tB); p.y += Math.sin(tB * Math.PI) * 9;
         craneB.userData.trolley.position.x = -(p.z - craneB.position.z) / 1.4;
-        craneB.userData.setCable(clamp((craneB.userData.height + 0.2) - (p.y + CONT.H / 2) / 1.4, 1, 22));
+        craneB.userData.setCable(clamp(craneB.userData.trolleyY - (p.y + CONT.H / 2) / 1.4, 1, 24));
       } else p = onShip;
       placeBox(p.x, p.y, p.z);
     }
@@ -245,7 +274,7 @@ export function createWorld(canvas, { logoImg, isMobile }) {
   function render(dt) {
     if (paused) return;
     update(Math.min(dt, 0.05));
-    renderer.render(scene, camera);
+    if (composer) composer.render(); else renderer.render(scene, camera);
   }
 
   return {

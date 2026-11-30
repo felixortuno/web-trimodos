@@ -7,8 +7,33 @@ export const C = {
   ink: 0x161616, graphite: 0x2a2b2d, steel: 0x8b8f94, white: 0xf4f4f1, tyre: 0x111111,
 };
 
-const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, metalness: 0.1, ...o });
-const box = (w, h, d, m) => { const g = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); g.castShadow = true; g.receiveShadow = true; return g; };
+const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.15, envMapIntensity: 1, ...o });
+// Todas las piezas con canto biselado: los cubos perfectos son lo que más delata un render sintético
+const geoCache = new Map();
+function bevelBox(w, h, d) {
+  const r = Math.min(0.07, Math.min(w, h, d) * 0.22);
+  const key = [w, h, d].map((v) => v.toFixed(3)).join('x');
+  if (!geoCache.has(key)) geoCache.set(key, r < 0.012 ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, 2, r));
+  return geoCache.get(key);
+}
+const box = (w, h, d, m) => { const g = new THREE.Mesh(bevelBox(w, h, d), m); g.castShadow = true; g.receiveShadow = true; return g; };
+
+// ruido para texturas sutiles (suelo, asfalto, pintura)
+function noiseCanvas(size, base, amp, grain = 1) {
+  const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d');
+  const img = x.createImageData(size, size); let seed = 1337;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < size * size; i++) {
+    const n = (rnd() - 0.5) * amp + (rnd() < 0.02 * grain ? -amp : 0);
+    img.data[i * 4] = base[0] + n; img.data[i * 4 + 1] = base[1] + n; img.data[i * 4 + 2] = base[2] + n; img.data[i * 4 + 3] = 255;
+  }
+  x.putImageData(img, 0, 0);
+  return c;
+}
+function canvasTex(c, rx, ry, srgb = true) {
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = 8;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t;
+}
 
 // ---------- Contenedor 20' con textura corrugada + logo y puertas articuladas ----------
 export const CONT = { L: 6.06, H: 2.59, W: 2.44 };
@@ -33,13 +58,20 @@ function corrugatedTexture(logoImg, side = true) {
   return t;
 }
 
+function corrugationBump() {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 8; const x = c.getContext('2d');
+  for (let i = 0; i < 1024; i++) { const v = 128 + 110 * Math.sin((i / 16) * Math.PI * 2); x.fillStyle = `rgb(${v},${v},${v})`; x.fillRect(i, 0, 1, 8); }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+
 export function makeContainer(logoImg) {
   const g = new THREE.Group();
   const { L, H, W } = CONT;
   const sideTex = corrugatedTexture(logoImg, true);
   const plainTex = corrugatedTexture(null, false);
-  const mSide = new THREE.MeshStandardMaterial({ map: sideTex, roughness: 0.6, metalness: 0.15 });
-  const mPlain = new THREE.MeshStandardMaterial({ map: plainTex, roughness: 0.6, metalness: 0.15 });
+  const bump = corrugationBump();
+  const mSide = new THREE.MeshStandardMaterial({ map: sideTex, bumpMap: bump, bumpScale: 2.2, roughness: 0.55, metalness: 0.25 });
+  const mPlain = new THREE.MeshStandardMaterial({ map: plainTex, bumpMap: bump, bumpScale: 2.2, roughness: 0.55, metalness: 0.25 });
   const mInside = new THREE.MeshStandardMaterial({ color: 0x0b0b0b, roughness: 1, side: THREE.BackSide });
   // caja abierta por detrás (-X): 5 caras
   const shell = new THREE.Group();
@@ -84,7 +116,7 @@ export function makeContainer(logoImg) {
 export function makeGantry() {
   const g = new THREE.Group();
   const span = 22, height = 18, depth = 9;
-  const mY = mat(C.yellow, { roughness: 0.45 });
+  const mY = mat(C.yellow, { roughness: 0.38, metalness: 0.25 });
   const mD = mat(C.graphite);
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
@@ -108,10 +140,22 @@ export function makeGantry() {
   const cab = box(2.2, 1.8, 2, mat(C.white)); cab.position.set(span / 2 + 0.6, height - 1.2, depth / 2 + 1.4); g.add(cab);
   const glass = box(0.05, 1.1, 1.7, mat(0x1b2a35, { metalness: 0.6, roughness: 0.15 })); glass.position.set(span / 2 - 0.52, height - 1.1, depth / 2 + 1.4); g.add(glass);
 
-  // carro (trolley) + cable + spreader
+  // carro (trolley): rueda SOBRE las vigas, sin interpenetrarlas
+  const BEAM_TOP = height + 1.4;
   const trolley = new THREE.Group();
-  const tb = box(3.2, 1.2, depth + 1, mD); trolley.add(tb);
-  trolley.position.y = height + 0.2;
+  trolley.position.y = BEAM_TOP;
+  const frame = box(3.6, 0.32, depth + 1.6, mD); frame.position.y = 0.36; trolley.add(frame);
+  for (const sz of [-1, 1]) {
+    const side = box(3.6, 0.5, 0.28, mY); side.position.set(0, 0.52, sz * (depth / 2 + 0.66)); trolley.add(side);
+    for (const wx of [-1.25, 1.25]) {
+      const tw = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.3, 16), mat(0x3a3b3d, { metalness: 0.6 }));
+      tw.rotation.x = Math.PI / 2; tw.position.set(wx, 0.26, sz * depth / 2); trolley.add(tw);
+    }
+  }
+  const house = new THREE.Mesh(new RoundedBoxGeometry(2.6, 1.3, 3.2, 2, 0.12), mD); house.position.y = 1.2; house.castShadow = true; trolley.add(house);
+  const stripe = box(2.62, 0.14, 3.22, mY); stripe.position.y = 1.0; trolley.add(stripe);
+  const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 2.2, 18), mat(0x8b8f94, { metalness: 0.7, roughness: 0.3 }));
+  drum.rotation.x = Math.PI / 2; drum.position.set(0, 0.55, 0); trolley.add(drum);
   g.add(trolley);
   const cableMat = mat(0x222222, { metalness: 0.6 });
   const cables = [];
@@ -127,7 +171,7 @@ export function makeGantry() {
   trolley.add(spreader);
 
   g.userData = {
-    span, height, trolley, spreader,
+    span, height, trolley, spreader, trolleyY: BEAM_TOP,
     setCable(len) { // longitud del cable en metros desde el carro
       spreader.position.y = -len;
       cables.forEach((c) => { c.scale.y = len; c.position.y = -len / 2; });
@@ -156,7 +200,7 @@ function wheel(r = 0.5, w = 0.4) {
 export function makeTruck() {
   const g = new THREE.Group();
   const wheels = [];
-  const mW = mat(C.white, { roughness: 0.35 });
+  const mW = mat(C.white, { roughness: 0.22, metalness: 0.2 });
   const mDark = mat(C.graphite);
   // cabina (frontal hacia +X)
   const cab = new THREE.Mesh(new RoundedBoxGeometry(2.3, 2.9, 2.5, 4, 0.18), mW);
@@ -247,7 +291,8 @@ export function makeShip() {
 // ---------- Escenario: carretera, vías, muelle y mar ----------
 export function makeGround(extent) {
   const g = new THREE.Group();
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(extent, 400), mat(0xe9e7e1, { roughness: 1 }));
+  const gt = canvasTex(noiseCanvas(256, [214, 213, 209], 12), extent / 18, 400 / 18);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(extent, 400), new THREE.MeshStandardMaterial({ map: gt, roughness: 0.95 }));
   ground.rotation.x = -Math.PI / 2; ground.position.x = extent / 2 - 60; ground.receiveShadow = true; g.add(ground);
   return g;
 }
@@ -255,7 +300,8 @@ export function makeGround(extent) {
 export function makeRoad(x0, x1, z) {
   const g = new THREE.Group();
   const L = x1 - x0;
-  const road = new THREE.Mesh(new THREE.PlaneGeometry(L, 9), mat(0x3b3c3e, { roughness: 0.95 }));
+  const at = canvasTex(noiseCanvas(256, [62, 63, 65], 26, 3), L / 6, 9 / 6);
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(L, 9), new THREE.MeshStandardMaterial({ map: at, roughness: 0.9 }));
   road.rotation.x = -Math.PI / 2; road.position.set(x0 + L / 2, 0.01, z); road.receiveShadow = true; g.add(road);
   const dashGeo = new THREE.PlaneGeometry(3, 0.18); const dashMat = new THREE.MeshBasicMaterial({ color: 0xf2f2f2 });
   const n = Math.floor(L / 8);
@@ -269,7 +315,8 @@ export function makeRoad(x0, x1, z) {
 export function makeRails(x0, x1, z) {
   const g = new THREE.Group();
   const L = x1 - x0;
-  const bal = new THREE.Mesh(new THREE.PlaneGeometry(L, 4.4), mat(0xb7b1a6, { roughness: 1 }));
+  const bt = canvasTex(noiseCanvas(128, [170, 163, 152], 60, 6), L / 3, 4.4 / 3);
+  const bal = new THREE.Mesh(new THREE.PlaneGeometry(L, 4.4), new THREE.MeshStandardMaterial({ map: bt, roughness: 1 }));
   bal.rotation.x = -Math.PI / 2; bal.position.set(x0 + L / 2, 0.015, z); bal.receiveShadow = true; g.add(bal);
   const n = Math.floor(L / 0.9);
   const sl = new THREE.InstancedMesh(new THREE.BoxGeometry(0.25, 0.14, 2.7), mat(0x6b5a48), n);
@@ -314,5 +361,103 @@ export function makeWarehouse(x, z, w = 60, d = 30, h = 11) {
   roofG.rotation.z = Math.PI / 2; roofG.rotation.x = Math.PI / 6; roofG.scale.set(1, 1, 0.22); roofG.position.set(x, h, z); g.add(roofG);
   for (let i = 0; i < 6; i++) { const door = box(3.2, 4, 0.1, mat(0x5d6064)); door.position.set(x - w / 2 + 6 + i * 9, 2.2, z + d / 2 + 0.05); g.add(door); }
   const band = box(w + 0.1, 0.8, d + 0.1, mat(C.yellow)); band.position.set(x, h - 1.2, z); g.add(band);
+  return g;
+}
+
+// ---------- Primera oficina de Vila-real (muelle de mercancías junto a la estación) ----------
+// Modelada a partir de la vista de Street View de 2011: nave alargada con tejado de teja árabe,
+// alero sobre pilares de madera y cuerpo de piedra de dos alturas en el extremo.
+function tileTexture() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256; const x = c.getContext('2d');
+  x.fillStyle = '#b4623e'; x.fillRect(0, 0, 512, 256);
+  for (let r = 0; r < 16; r++) {
+    for (let k = 0; k < 32; k++) {
+      const off = (r % 2) * 8, px = k * 16 + off, py = r * 16;
+      const g = x.createLinearGradient(px, 0, px + 16, 0);
+      const tone = 0.9 + ((k * 7 + r * 3) % 5) * 0.03;
+      g.addColorStop(0, `rgba(0,0,0,${0.22})`); g.addColorStop(0.5, `rgba(255,220,190,${0.12 * tone})`); g.addColorStop(1, 'rgba(0,0,0,0.25)');
+      x.fillStyle = g; x.fillRect(px, py, 16, 16);
+    }
+    x.fillStyle = 'rgba(40,15,5,.35)'; x.fillRect(0, r * 16 + 14, 512, 2);
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+function stoneTexture() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256; const x = c.getContext('2d');
+  x.fillStyle = '#cbbb9c'; x.fillRect(0, 0, 256, 256);
+  let seed = 7; const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+  for (let y = 0; y < 256; y += 22) for (let px = -(y % 44 ? 18 : 0); px < 256; px += 36 + rnd() * 10) {
+    const l = 150 + rnd() * 60; x.fillStyle = `rgb(${l + 30},${l + 18},${l - 8})`; x.fillRect(px + 1, y + 1, 34, 20);
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+
+export function makeVilarealOffice() {
+  const g = new THREE.Group();
+  const L = 38, D = 9, WALL = 4.4;
+  const plaster = mat(0xe2d8c6, { roughness: 0.95 });
+  const wood = mat(0x6e4b30, { roughness: 0.8 });
+  const dark = mat(0x5a554e, { roughness: 1 });
+  const tiles = tileTexture();
+
+  // andén / muelle de carga
+  const dock = box(L + 2, 0.9, D + 4, mat(0xb9b4aa, { roughness: 1 })); dock.position.set(0, 0.45, 0.6); g.add(dock);
+  // muros (trasero y laterales) y fondo oscuro del muelle abierto
+  const back = box(L, WALL, 0.35, plaster); back.position.set(0, 0.9 + WALL / 2, -D / 2); g.add(back);
+  const inner = box(L - 0.6, WALL - 0.2, 0.1, dark); inner.position.set(0, 0.9 + WALL / 2, -D / 2 + 0.25); g.add(inner);
+  for (const sx of [-1, 1]) { const w = box(0.35, WALL, D, plaster); w.position.set(sx * L / 2, 0.9 + WALL / 2, 0); g.add(w); }
+  // ventanas en el muro lateral izquierdo
+  const winM = mat(0x3a4148, { roughness: 0.3, metalness: 0.4 });
+  for (const z of [-2, 1.5]) { const wn = box(0.1, 1.6, 1.6, winM); wn.position.set(-L / 2 - 0.2, 3.2, z); g.add(wn); }
+
+  // pilares de madera del alero y viga
+  const eaveZ = D / 2 + 2.2;
+  for (let x = -L / 2 + 1; x <= L / 2 - 1; x += 4.2) {
+    const p = box(0.3, WALL + 0.4, 0.3, wood); p.position.set(x, 0.9 + (WALL + 0.4) / 2, eaveZ - 0.3); g.add(p);
+    const brace = box(0.18, 1.6, 0.18, wood); brace.position.set(x, 0.9 + WALL - 0.5, eaveZ - 1.1); brace.rotation.x = 0.7; g.add(brace);
+  }
+  const beam = box(L, 0.35, 0.35, wood); beam.position.set(0, 0.9 + WALL + 0.3, eaveZ - 0.3); g.add(beam);
+  // cerramiento acristalado bajo el alero (como en la foto)
+  const glassM = new THREE.MeshStandardMaterial({ color: 0x9aa6ad, roughness: 0.15, metalness: 0.3, transparent: true, opacity: 0.45 });
+  const glass = box(L - 1, 2.6, 0.05, glassM); glass.position.set(0, 0.9 + 1.3, D / 2 + 0.4); g.add(glass);
+  const plinth = box(L - 1, 0.8, 0.3, plaster); plinth.position.set(0, 0.9 + 0.4, D / 2 + 0.4); g.add(plinth);
+
+  // tejado a dos aguas de teja (cumbrera a lo largo de X)
+  const ridgeY = 0.9 + WALL + 2.6, span = (D / 2 + 2.6);
+  const slope = Math.atan2(2.6, span);
+  const roofLen = Math.hypot(span, 2.6) + 0.2;
+  for (const sz of [-1, 1]) {
+    const tex = tiles.clone(); tex.needsUpdate = true; tex.repeat.set(L / 4, roofLen / 2);
+    const r = new THREE.Mesh(new THREE.BoxGeometry(L + 1.2, 0.22, roofLen), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 }));
+    r.castShadow = true; r.receiveShadow = true;
+    r.position.set(0, ridgeY - Math.sin(slope) * roofLen / 2, sz * Math.cos(slope) * roofLen / 2 + (sz > 0 ? 0.4 : 0));
+    r.rotation.x = sz * slope; g.add(r);
+    // alero de madera visto por debajo
+    const soffit = box(L + 1, 0.08, roofLen * 0.95, wood); soffit.position.copy(r.position); soffit.position.y -= 0.18; soffit.rotation.x = sz * slope; g.add(soffit);
+  }
+  const ridge = box(L + 1.3, 0.3, 0.4, mat(0x9c4f30)); ridge.position.set(0, ridgeY + 0.05, 0.2); g.add(ridge);
+  // hastial del extremo izquierdo
+  const gable = new THREE.Shape(); gable.moveTo(-D / 2, 0); gable.lineTo(D / 2, 0); gable.lineTo(0, 2.6); gable.lineTo(-D / 2, 0);
+  const gm = new THREE.Mesh(new THREE.ExtrudeGeometry(gable, { depth: 0.35, bevelEnabled: false }), plaster);
+  gm.rotation.y = Math.PI / 2; gm.position.set(-L / 2 - 0.17, 0.9 + WALL, 0); g.add(gm);
+  // cartel de la empresa en el hastial
+  const sign = box(0.08, 0.8, 2.4, mat(0xf4f4f1)); sign.position.set(-L / 2 - 0.25, 0.9 + WALL + 0.8, 0); g.add(sign);
+
+  // cuerpo de piedra de dos alturas en el extremo derecho
+  const st = stoneTexture(); st.repeat.set(2, 2);
+  const stoneM = new THREE.MeshStandardMaterial({ map: st, roughness: 0.95 });
+  const SW = 8, SH = 8.2, SD = D + 1;
+  const tower = box(SW, SH, SD, stoneM); tower.position.set(L / 2 + SW / 2, SH / 2, -0.5); g.add(tower);
+  const cornice = box(SW + 0.4, 0.35, SD + 0.4, mat(0xd9cdb4)); cornice.position.set(L / 2 + SW / 2, SH, -0.5); g.add(cornice);
+  const hip = new THREE.Mesh(new THREE.ConeGeometry(Math.hypot(SW, SD) / 2 + 0.3, 2.4, 4, 1), new THREE.MeshStandardMaterial({ map: tiles, roughness: 0.85 }));
+  hip.rotation.y = Math.PI / 4; hip.scale.set(SW / Math.hypot(SW, SD) * 1.42, 1, SD / Math.hypot(SW, SD) * 1.42); hip.position.set(L / 2 + SW / 2, SH + 1.35, -0.5); hip.castShadow = true; g.add(hip);
+  for (const fy of [2.4, 5.8]) for (const fx of [-2, 2]) {
+    const w = box(1.2, 1.7, 0.1, winM); w.position.set(L / 2 + SW / 2 + fx, fy, SD / 2 - 0.45); g.add(w);
+    const sill = box(1.5, 0.15, 0.3, mat(0xd9cdb4)); sill.position.set(L / 2 + SW / 2 + fx, fy - 0.95, SD / 2 - 0.35); g.add(sill);
+  }
+  const door = box(1.5, 2.5, 0.1, wood); door.position.set(L / 2 + SW / 2, 1.25 + 0.9, SD / 2 - 0.45); g.add(door);
+  const steps = box(3, 0.45, 1.4, mat(0xb9b4aa)); steps.position.set(L / 2 + SW / 2, 0.2, SD / 2 + 0.4); g.add(steps);
+
+  g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   return g;
 }

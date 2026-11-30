@@ -6,6 +6,7 @@ import mapData from './map-data.js';
 import heroBase from './assets/hero-texto.svg?raw';
 import heroI from './assets/hero-simbolo.svg?raw';
 import simbolo from './assets/simbolo.svg?raw';
+import vilareal from './assets/vilareal.svg?raw';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -72,7 +73,10 @@ async function boot() {
     document.body.classList.add('no-gl');
   }
   const ld = $('#loader'); const n = $('#loaderN');
-  let k = 0; const iv = setInterval(() => { k = Math.min(100, k + 9); n.textContent = String(k).padStart(3, '0'); if (k >= 100) { clearInterval(iv); ld.classList.add('done'); } }, 30);
+  const t0 = performance.now();
+  const tick = (t) => { const k = Math.min(100, Math.round((t - t0) / 6)); n.textContent = String(k).padStart(3, '0'); if (k < 100) requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+  setTimeout(() => ld.classList.add('done'), 650);
   requestAnimationFrame(loop);
 }
 
@@ -116,7 +120,7 @@ function loop(now) {
   const bo = clamp((pP - 0.62) / 0.16);
   blackout.style.opacity = bo;
   const pt = clamp((pP - 0.74) / 0.12);
-  portalT.style.opacity = pt * (1 - clamp((pP - 0.96) / 0.04));
+  portalT.style.opacity = pt;
   portalT.style.transform = `translateY(${(1 - pt) * 30}px)`;
 
   // ---------- Render 3D solo mientras se ve ----------
@@ -204,6 +208,18 @@ function buildMap() {
   }));
 }
 buildMap();
+
+// ---------- Origen: primera oficina en Vila-real ----------
+// Street View 2011 (panorama hZSWxU9LNqo_OD0A0hoB0g). Se carga solo al pulsar para no poner cookies de Google sin consentimiento.
+const SV_URL = 'https://www.google.com/maps/embed?pb=!4v1764500000000!6m8!1m7!1shZSWxU9LNqo_OD0A0hoB0g!2m2!1d39.9342068!2d-0.0953519!3f71.29!4f-5!5f0.78';
+$('#origIll').innerHTML = vilareal;
+$('#origBtn').addEventListener('click', () => {
+  const f = document.createElement('iframe');
+  f.src = SV_URL; f.title = 'Primera oficina de Grupo Trimodos en Vila-real (Google Street View, 2011)';
+  f.allowFullscreen = true; f.loading = 'eager'; f.referrerPolicy = 'no-referrer-when-downgrade';
+  $('#origFrame').appendChild(f); $('#origFrame').classList.add('loaded');
+});
+new IntersectionObserver((es, o) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); o.unobserve(e.target); } }), { threshold: 0.3 }).observe($('#origen'));
 
 boot();
 export { dict };
