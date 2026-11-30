@@ -1,9 +1,31 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
+// Une en un solo objeto todas las piezas estáticas de un grupo que comparten material:
+// pasa de cientos de llamadas de dibujo a unas pocas (clave para que vaya fluido en cualquier ordenador)
+function mergeStatic(group, keep = new Set()) {
+  group.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(group.matrixWorld).invert();
+  const buckets = new Map(); const toRemove = [];
+  group.traverse((o) => {
+    if (!o.isMesh || o.isInstancedMesh || o === group) return;
+    for (let p = o; p && p !== group; p = p.parent) if (keep.has(p)) return;
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+    if (!g.attributes.uv) return;
+    g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+    const key = o.material.uuid + (o.castShadow ? 's' : '');
+    if (!buckets.has(key)) buckets.set(key, { mat: o.material, cast: o.castShadow, geos: [] });
+    buckets.get(key).geos.push(g); toRemove.push(o);
+  });
+  toRemove.forEach((o) => o.parent.remove(o));
+  for (const { mat, cast, geos } of buckets.values()) {
+    const m = new THREE.Mesh(mergeGeometries(geos, false), mat);
+    m.castShadow = cast; m.receiveShadow = true; group.add(m);
+  }
+  return group;
+}
 import {
   CONT, makeContainer, makeGantry, makeTruck, makeTrain, makeShip,
   makeGround, makeRoad, makeRails, makeQuay, makeStack, makeWarehouse, makeVilarealOffice,
@@ -27,12 +49,20 @@ const SHIP_RUN = 150;
 
 export function createWorld(canvas, { logoImg, isMobile }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isMobile, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobile ? 1.5 : 2));
+  // calidad adaptativa: empieza en media y se ajusta según los FPS reales del equipo
+  const DPR = window.devicePixelRatio || 1;
+  const LEVELS = [
+    { dpr: Math.min(DPR, 1.5), shadow: 2048, shadows: true },   // alta
+    { dpr: Math.min(DPR, 1.0), shadow: 1024, shadows: true },   // media
+    { dpr: Math.min(DPR, 0.8), shadow: 512, shadows: false },   // baja
+  ];
+  let level = isMobile ? 1 : 0;
+  renderer.setPixelRatio(LEVELS[level].dpr);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   // corrección de color neutra (Khronos PBR Neutral): respeta los colores de marca sin saturarlos
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 0.92;
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = LEVELS[level].shadows;
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
   const BG = new THREE.Color(0xF3F2EE);
@@ -50,8 +80,8 @@ export function createWorld(canvas, { logoImg, isMobile }) {
   const sun = new THREE.DirectionalLight(0xfff1dc, 2.4);
   sun.position.set(30, 50, 35);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(isMobile ? 1024 : 4096, isMobile ? 1024 : 4096);
-  sun.shadow.radius = 4;
+  sun.shadow.mapSize.set(LEVELS[level].shadow, LEVELS[level].shadow);
+  sun.shadow.radius = 3;
   Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 160 });
   sun.shadow.bias = -0.0003;
   sun.shadow.normalBias = 0.035;
@@ -64,28 +94,29 @@ export function createWorld(canvas, { logoImg, isMobile }) {
   const quay = makeQuay(SHIP_X0 - 40, SHIP_X0 + SHIP_RUN + 140, Z_QUAY);
   scene.add(quay);
   // primera oficina de Vila-real, detrás de la grúa, con su tramo de vía delante
-  const office = makeVilarealOffice(); office.position.set(-6, 0, -30); scene.add(office);
+  const office = mergeStatic(makeVilarealOffice()); office.position.set(-6, 0, -30); scene.add(office);
   scene.add(makeRails(-70, 70, -19));
-  scene.add(makeWarehouse(150, -100, 80, 34, 13));
-  scene.add(makeStack(110, -16, 3, 2, 1));
-  scene.add(makeStack(220, -16, 4, 2, 2));
-  scene.add(makeStack(TRAIN_X1 - 50, 14, 5, 3, 3));
+  scene.add(mergeStatic(makeWarehouse(150, -100, 80, 34, 13)));
+  scene.add(mergeStatic(makeStack(110, -16, 3, 2, 1)));
+  scene.add(mergeStatic(makeStack(220, -16, 4, 2, 2)));
+  scene.add(mergeStatic(makeStack(TRAIN_X1 - 50, 14, 5, 3, 3)));
 
   // ---- Grúa pórtico principal (hero) ----
   const gantry = makeGantry();
+  mergeStatic(gantry, new Set([gantry.userData.trolley]));
   scene.add(gantry);
   const G = gantry.userData;
 
   // ---- Grúas de transbordo (giradas 90°, cruzan los carriles) ----
-  const craneA = makeGantry(); craneA.rotation.y = Math.PI / 2; craneA.position.set(TRAIN_X0 + SLOT_WAGON, 0, (Z_ROAD + Z_RAIL) / 2); craneA.scale.setScalar(0.85); craneA.userData.spreader.rotation.y = Math.PI / 2; scene.add(craneA);
+  const craneA = makeGantry(); craneA.rotation.y = Math.PI / 2; craneA.position.set(TRAIN_X0 + SLOT_WAGON, 0, (Z_ROAD + Z_RAIL) / 2); craneA.scale.setScalar(0.85); craneA.userData.spreader.rotation.y = Math.PI / 2; mergeStatic(craneA, new Set([craneA.userData.trolley])); scene.add(craneA);
   craneA.userData.setCable(8);
-  const craneB = makeGantry(); craneB.rotation.y = Math.PI / 2; craneB.position.set(TRAIN_X1 + SLOT_WAGON, 0, -18.5); craneB.scale.setScalar(1.4); craneB.userData.spreader.rotation.y = Math.PI / 2; scene.add(craneB);
+  const craneB = makeGantry(); craneB.rotation.y = Math.PI / 2; craneB.position.set(TRAIN_X1 + SLOT_WAGON, 0, -18.5); craneB.scale.setScalar(1.4); craneB.userData.spreader.rotation.y = Math.PI / 2; mergeStatic(craneB, new Set([craneB.userData.trolley])); scene.add(craneB);
   craneB.userData.setCable(6);
 
   // ---- Vehículos ----
   const truck = makeTruck(); truck.position.set(TRUCK_X0, 0, Z_ROAD); scene.add(truck);
   const train = makeTrain(); train.position.set(TRAIN_X0, 0, Z_RAIL); scene.add(train);
-  const ship = makeShip(); ship.position.set(SHIP_X0, 0, Z_SHIP); scene.add(ship);
+  const ship = mergeStatic(makeShip()); ship.position.set(SHIP_X0, 0, Z_SHIP); scene.add(ship);
 
   // ---- El contenedor protagonista ----
   const box = makeContainer(logoImg);
@@ -98,26 +129,11 @@ export function createWorld(canvas, { logoImg, isMobile }) {
   const tPos = new THREE.Vector3(), tLook = new THREE.Vector3();
   const tmp = new THREE.Vector3();
   let W = 1, H = 1, time = 0, lastTruckX = TRUCK_X0, truckDist = 0, lastTrainX = TRAIN_X0, trainDist = 0;
-  let paused = false;
-
-  // postproceso en escritorio: oclusión ambiental (sombras de contacto en esquinas y uniones)
-  let composer = null, gtao = null;
-  if (!isMobile) {
-    const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
-    composer = new EffectComposer(renderer, rt);
-    composer.addPass(new RenderPass(scene, camera));
-    gtao = new GTAOPass(scene, camera, 1, 1);
-    gtao.updateGtaoMaterial({ radius: 1.6, distanceExponent: 1.4, thickness: 1.5, scale: 1.2, samples: 16 });
-    gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 16 });
-    gtao.blendIntensity = 0.85;
-    composer.addPass(gtao);
-    composer.addPass(new OutputPass());
-  }
+  let paused = false, settling = true;
 
   function resize() {
     W = window.innerWidth; H = window.innerHeight;
     renderer.setSize(W, H, false);
-    if (composer) { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(W, H); }
     camera.aspect = W / H;
     camera.fov = W < 700 ? 48 : 32;
     camera.updateProjectionMatrix();
@@ -263,6 +279,7 @@ export function createWorld(canvas, { logoImg, isMobile }) {
     const damp = 1 - Math.pow(0.0005, dt);
     camPos.lerp(tPos, damp); camLook.lerp(tLook, damp);
     camera.position.copy(camPos); camera.lookAt(camLook);
+    settling = camPos.distanceTo(tPos) > 0.03 || camLook.distanceTo(tLook) > 0.03;
 
     sun.position.set(camLook.x + 30, 50, camLook.z + 35);
     sun.target.position.set(camLook.x, 0, camLook.z);
@@ -271,14 +288,34 @@ export function createWorld(canvas, { logoImg, isMobile }) {
     state.heroI.ready = true;
   }
 
+  // FPS reales → baja la calidad si el equipo va justo
+  let acc = 0, frames = 0, idle = 0, lastKey = '';
+  function setLevel(l) {
+    level = l; const L = LEVELS[l];
+    renderer.setPixelRatio(L.dpr); renderer.setSize(W, H, false);
+    renderer.shadowMap.enabled = L.shadows;
+    if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    sun.shadow.mapSize.set(L.shadow, L.shadow);
+    scene.traverse((o) => { if (o.material) o.material.needsUpdate = true; });
+  }
   function render(dt) {
     if (paused) return;
+    // solo redibuja si hay scroll o la cámara aún se está moviendo
+    const key = state.hero.toFixed(4) + state.ruta.toFixed(4) + state.portal.toFixed(4) + W + 'x' + H;
+    if (key !== lastKey) { lastKey = key; idle = 0; } else idle += dt;
+    if (idle > 1.2 && !settling) return;
     update(Math.min(dt, 0.05));
-    if (composer) composer.render(); else renderer.render(scene, camera);
+    renderer.render(scene, camera);
+    acc += dt; frames++;
+    if (acc > 1.5) {
+      const fps = frames / acc; acc = 0; frames = 0;
+      if (fps < 40 && level < LEVELS.length - 1) setLevel(level + 1);
+    }
   }
 
   return {
     state, render, resize,
+    info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, level }),
     setPaused(v) { paused = v; },
     // salta la amortiguación (p. ej. al cargar a mitad de página)
     snap() { update(0.016); camPos.copy(tPos); camLook.copy(tLook); },

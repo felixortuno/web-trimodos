@@ -13,10 +13,10 @@ const geoCache = new Map();
 function bevelBox(w, h, d) {
   const r = Math.min(0.07, Math.min(w, h, d) * 0.22);
   const key = [w, h, d].map((v) => v.toFixed(3)).join('x');
-  if (!geoCache.has(key)) geoCache.set(key, r < 0.012 ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, 2, r));
+  if (!geoCache.has(key)) geoCache.set(key, r < 0.012 ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, 1, r));
   return geoCache.get(key);
 }
-const box = (w, h, d, m) => { const g = new THREE.Mesh(bevelBox(w, h, d), m); g.castShadow = true; g.receiveShadow = true; return g; };
+const box = (w, h, d, m) => { const g = new THREE.Mesh(bevelBox(w, h, d), m); g.castShadow = Math.max(w, h, d) > 0.6; g.receiveShadow = true; return g; };
 
 // ruido para texturas sutiles (suelo, asfalto, pintura)
 function noiseCanvas(size, base, amp, grain = 1) {
@@ -182,16 +182,17 @@ export function makeGantry() {
 }
 
 // ---------- Ruedas ----------
+const TYRE = new THREE.MeshStandardMaterial({ color: C.tyre, roughness: 0.9 });
+const HUB = new THREE.MeshStandardMaterial({ color: 0xb9bcbf, metalness: 0.7, roughness: 0.3 });
+const NUT = new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.5 });
 function wheel(r = 0.5, w = 0.4) {
   const g = new THREE.Group();
-  const tyre = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 28), mat(C.tyre, { roughness: 0.9 }));
+  const tyre = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 20), TYRE);
   tyre.rotation.x = Math.PI / 2; tyre.castShadow = true; g.add(tyre);
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.55, r * 0.55, w + 0.02, 10), mat(0xb9bcbf, { metalness: 0.7, roughness: 0.3 }));
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.55, r * 0.55, w + 0.02, 10), HUB);
   hub.rotation.x = Math.PI / 2; g.add(hub);
-  for (let i = 0; i < 5; i++) { // tuercas para que se vea el giro
-    const n = box(0.08, 0.08, w + 0.04, mat(0x333333)); const a = (i / 5) * Math.PI * 2;
-    n.position.set(Math.cos(a) * r * 0.32, Math.sin(a) * r * 0.32, 0); g.add(n);
-  }
+  // marca radial en la llanta para que se vea el giro (una sola pieza)
+  const spoke = box(r * 0.9, 0.09, w + 0.04, NUT); g.add(spoke);
   g.userData.r = r;
   return g;
 }

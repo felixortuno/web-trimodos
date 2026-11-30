@@ -66,6 +66,7 @@ async function boot() {
   const logoImg = await loadImage(BASE + 'logos/grupo-color.png');
   if (hasWebGL()) {
     world = createWorld(canvas, { logoImg, isMobile });
+    window.__gt = world; // depuración: __gt.info()
     world.state.hero = prog(sections.hero); world.state.ruta = prog(sections.ruta); world.state.portal = prog(sections.portal);
     world.snap();
   } else {
