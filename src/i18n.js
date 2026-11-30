@@ -142,13 +142,6 @@ export const dict = {
     'emp.intraser.c2': "Valencia",
     'emp.intraser.c3': "20'",
     'emp.intraser.c4': "40'",
-    'orig.kicker': "Donde empezó todo",
-    'orig.titulo': "Vila-real, junto a las vías.",
-    'orig.d1': "Nuestra primera oficina en Vila-real estaba junto a la estación, al lado de las vías. Aquí pusimos en marcha la grúa pórtico y los trenes de contenedores de azulejo hacia el puerto de Barcelona.",
-    'orig.d2': "Un lugar que recordamos con mucho cariño y donde empezó la historia que hoy es Grupo Trimodos. Es el edificio que aparece detrás de la grúa al principio de esta web.",
-    'orig.cap': "Imagen de Google Street View, 2011",
-    'orig.btn': "Ver la oficina en 360°",
-    'orig.note': "Se cargará Google Street View (Google puede usar cookies).",
   },
   en: {
     'nav.empresas': 'Companies',
@@ -291,13 +284,6 @@ export const dict = {
     'emp.intraser.c2': "Valencia",
     'emp.intraser.c3': "20'",
     'emp.intraser.c4': "40'",
-    'orig.kicker': "Where it all began",
-    'orig.titulo': "Vila-real, right by the tracks.",
-    'orig.d1': "Our first office in Vila-real stood by the station, right next to the tracks. This is where we restarted the gantry crane and the tile container trains to the port of Barcelona.",
-    'orig.d2': "A place we remember with great affection, and where the story of Grupo Trimodos began. It is the building behind the crane at the start of this site.",
-    'orig.cap': "Google Street View image, 2011",
-    'orig.btn': "See the office in 360°",
-    'orig.note': "Google Street View will load (Google may use cookies).",
   },
 };
 

@@ -6,7 +6,6 @@ import mapData from './map-data.js';
 import heroBase from './assets/hero-texto.svg?raw';
 import heroI from './assets/hero-simbolo.svg?raw';
 import simbolo from './assets/simbolo.svg?raw';
-import vilareal from './assets/vilareal.svg?raw';
 
 const $ = (s) => document.querySelector(s);
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -209,18 +208,6 @@ function buildMap() {
   }));
 }
 buildMap();
-
-// ---------- Origen: primera oficina en Vila-real ----------
-// Street View 2011 (panorama hZSWxU9LNqo_OD0A0hoB0g). Se carga solo al pulsar para no poner cookies de Google sin consentimiento.
-const SV_URL = 'https://www.google.com/maps/embed?pb=!4v1764500000000!6m8!1m7!1shZSWxU9LNqo_OD0A0hoB0g!2m2!1d39.9342068!2d-0.0953519!3f71.29!4f-5!5f0.78';
-$('#origIll').innerHTML = vilareal;
-$('#origBtn').addEventListener('click', () => {
-  const f = document.createElement('iframe');
-  f.src = SV_URL; f.title = 'Primera oficina de Grupo Trimodos en Vila-real (Google Street View, 2011)';
-  f.allowFullscreen = true; f.loading = 'eager'; f.referrerPolicy = 'no-referrer-when-downgrade';
-  $('#origFrame').appendChild(f); $('#origFrame').classList.add('loaded');
-});
-new IntersectionObserver((es, o) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); o.unobserve(e.target); } }), { threshold: 0.3 }).observe($('#origen'));
 
 boot();
 export { dict };
