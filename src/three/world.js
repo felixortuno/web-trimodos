@@ -47,7 +47,7 @@ const SHIP_SLOT_X = 30;
 const SHIP_X0 = TRAIN_X1 + SLOT_WAGON - SHIP_SLOT_X;
 const SHIP_RUN = 150;
 
-export function createWorld(canvas, { logoImg, isMobile }) {
+export function createWorld(canvas, { logoImg, truckDecal, isMobile }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isMobile, powerPreference: 'high-performance' });
   // calidad adaptativa: empieza en media y se ajusta según los FPS reales del equipo
   const DPR = window.devicePixelRatio || 1;
@@ -119,7 +119,7 @@ export function createWorld(canvas, { logoImg, isMobile }) {
   const ship = mergeStatic(makeShip()); ship.position.set(SHIP_X0, 0, Z_SHIP); scene.add(ship);
 
   // ---- El contenedor protagonista ----
-  const box = makeContainer(logoImg);
+  const box = makeContainer(logoImg, truckDecal);
   scene.add(box);
   box.visible = false;
 

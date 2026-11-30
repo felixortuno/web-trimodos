@@ -40,19 +40,25 @@ export const CONT = { L: 6.06, H: 2.59, W: 2.44 };
 
 function corrugatedTexture(logoImg, side = true) {
   const c = document.createElement('canvas');
-  c.width = 1024; c.height = 440;
+  c.width = 2048; c.height = 880;
   const x = c.getContext('2d');
-  x.fillStyle = '#f2f2ef'; x.fillRect(0, 0, c.width, c.height);
-  for (let i = 0; i < c.width; i += 16) {
-    const g = x.createLinearGradient(i, 0, i + 16, 0);
-    g.addColorStop(0, 'rgba(0,0,0,0.00)'); g.addColorStop(0.5, 'rgba(0,0,0,0.07)'); g.addColorStop(1, 'rgba(255,255,255,0.05)');
-    x.fillStyle = g; x.fillRect(i, 0, 16, c.height);
-  }
-  x.fillStyle = 'rgba(0,0,0,0.12)'; x.fillRect(0, 0, c.width, 10); x.fillRect(0, c.height - 10, c.width, 10);
+  x.fillStyle = '#f1f1ee'; x.fillRect(0, 0, c.width, c.height);
+  // 1) logo pintado directamente sobre la chapa
   if (side && logoImg) {
-    const h = 170, w = h * (logoImg.width / logoImg.height);
-    x.drawImage(logoImg, (c.width - w) / 2, c.height / 2 - h / 2, w, h);
+    const k = Math.min(1760 / logoImg.width, 740 / logoImg.height);
+    const w = logoImg.width * k, h = logoImg.height * k;
+    x.drawImage(logoImg, (c.width - w) / 2, (c.height - h) / 2, w, h);
   }
+  // 2) el corrugado por encima: el logo sigue las ondas de la chapa como pintura real
+  for (let i = 0; i < c.width; i += 32) {
+    const g = x.createLinearGradient(i, 0, i + 32, 0);
+    g.addColorStop(0, 'rgba(0,0,0,0.075)'); g.addColorStop(0.45, 'rgba(255,255,255,0.10)'); g.addColorStop(0.55, 'rgba(255,255,255,0.10)'); g.addColorStop(1, 'rgba(0,0,0,0.085)');
+    x.fillStyle = g; x.fillRect(i, 0, 32, c.height);
+  }
+  // 3) desgaste sutil y carriles superior e inferior
+  let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 900; i++) { x.fillStyle = `rgba(90,80,70,${rnd() * 0.035})`; x.fillRect(rnd() * c.width, rnd() * c.height, 2 + rnd() * 6, 1 + rnd() * 3); }
+  x.fillStyle = 'rgba(0,0,0,0.14)'; x.fillRect(0, 0, c.width, 18); x.fillRect(0, c.height - 18, c.width, 18);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return t;
@@ -64,13 +70,13 @@ function corrugationBump() {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 
-export function makeContainer(logoImg) {
+export function makeContainer(logoImg, decal) {
   const g = new THREE.Group();
   const { L, H, W } = CONT;
-  const sideTex = corrugatedTexture(logoImg, true);
+  const sideTex = corrugatedTexture(decal || logoImg, true);
   const plainTex = corrugatedTexture(null, false);
   const bump = corrugationBump();
-  const mSide = new THREE.MeshStandardMaterial({ map: sideTex, bumpMap: bump, bumpScale: 2.2, roughness: 0.55, metalness: 0.25 });
+  const mSide = new THREE.MeshStandardMaterial({ map: sideTex, bumpMap: bump, bumpScale: 1.3, roughness: 0.55, metalness: 0.25 });
   const mPlain = new THREE.MeshStandardMaterial({ map: plainTex, bumpMap: bump, bumpScale: 2.2, roughness: 0.55, metalness: 0.25 });
   const mInside = new THREE.MeshStandardMaterial({ color: 0x0b0b0b, roughness: 1, side: THREE.BackSide });
   // caja abierta por detrás (-X): 5 caras
@@ -217,7 +223,7 @@ export function makeTruck() {
     const mirror = box(0.12, 0.6, 0.12, mDark); mirror.position.set(4.2, 3.2, sz * 1.45); g.add(mirror);
   }
   // franja de marca
-  for (const sz of [-1, 1]) { const s = box(2.2, 0.12, 0.02, mat(C.yellow)); s.position.set(3.25, 1.6, sz * 1.26); g.add(s); }
+  for (const sz of [-1, 1]) { const s = box(2.2, 0.12, 0.02, mat(C.yellow)); s.position.set(3.25, 1.5, sz * 1.26); g.add(s); }
   // chasis
   const chassis = box(12.2, 0.35, 1.1, mDark); chassis.position.set(-1.6, 1.05, 0); g.add(chassis);
   const deck = box(6.4, 0.25, 2.4, mat(0x3a3b3d)); deck.position.set(-3.6, 1.35, 0); g.add(deck);

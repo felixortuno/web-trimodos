@@ -61,10 +61,48 @@ function loadImage(src) {
   return new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
 }
 
+// Rotulación del contenedor: logo del grupo y, debajo, las cuatro marcas.
+// Todas comparten línea base, altura de mayúscula y separación (medidas sobre cada PNG).
+// Intraser no tiene logotipo: su nombre en su azul con la tipografía de la web.
+const BRAND_METRICS = {
+  stinsa: { x0: 5, x1: 1212, cap: 5, base: 337 },
+  transargi: { x0: 4, x1: 1356, cap: 4, base: 250 },
+  cubax: { x0: 1, x1: 1148, cap: 7, base: 272 },
+};
+function makeTruckDecal({ logoImg, stinsa, transargi, cubax }) {
+  const c = document.createElement('canvas'); c.width = 1400; c.height = 560; const x = c.getContext('2d');
+  // logo del grupo
+  if (logoImg) { const k = Math.min(880 / logoImg.width, 230 / logoImg.height); const w = logoImg.width * k, h = logoImg.height * k; x.drawImage(logoImg, 700 - w / 2, 160 - h / 2, w, h); }
+  x.fillStyle = 'rgba(20,20,20,.5)'; x.fillRect(170, 315, 1060, 3);
+  // marcas: misma altura de mayúscula (CAP) sobre una misma línea base (BASE)
+  const BASE = 470, MAXW = 1060;
+  const font = (px) => `500 ${px}px "Mulish Variable", Mulish, sans-serif`;
+  const layout = (CAP) => {
+    const items = [];
+    const img = (im, m) => { if (!im) return; const k = CAP / (m.base - m.cap); items.push({ w: (m.x1 - m.x0) * k, draw: (dx) => x.drawImage(im, m.x0, 0, m.x1 - m.x0, im.height, dx, BASE - m.base * k, (m.x1 - m.x0) * k, im.height * k) }); };
+    img(stinsa, BRAND_METRICS.stinsa);
+    img(transargi, BRAND_METRICS.transargi);
+    x.font = font(100); const asc = x.measureText('I').actualBoundingBoxAscent || 72; const px = 100 * CAP / asc;
+    x.font = font(px); const tm = x.measureText('Intraser'); const tw = (tm.actualBoundingBoxLeft || 0) + (tm.actualBoundingBoxRight || tm.width);
+    items.push({ w: tw, draw: (dx) => { x.font = font(px); x.fillStyle = '#1F6FD1'; x.textAlign = 'left'; x.textBaseline = 'alphabetic'; x.fillText('Intraser', dx + (tm.actualBoundingBoxLeft || 0), BASE); } });
+    img(cubax, BRAND_METRICS.cubax);
+    const gap = CAP * 1.15;
+    const total = items.reduce((t, i) => t + i.w, 0) + gap * (items.length - 1);
+    return { items, gap, total };
+  };
+  let CAP = 70, L = layout(CAP);
+  if (L.total > MAXW) { CAP *= MAXW / L.total; L = layout(CAP); }
+  let dx = 700 - L.total / 2;
+  L.items.forEach((it) => { it.draw(dx); dx += it.w + L.gap; });
+  return c;
+}
+
 async function boot() {
-  const logoImg = await loadImage(BASE + 'logos/grupo-color.png');
+  const [logoImg, stinsa, transargi, cubax] = await Promise.all(['grupo-color', 'stinsa-color', 'transargi-color', 'cubax'].map((n) => loadImage(BASE + 'logos/' + n + '.png')));
+  try { await document.fonts.load('600 80px "Mulish Variable"'); } catch (e) { /* */ }
+  const truckDecal = makeTruckDecal({ logoImg, stinsa, transargi, cubax });
   if (hasWebGL()) {
-    world = createWorld(canvas, { logoImg, isMobile });
+    world = createWorld(canvas, { logoImg, truckDecal, isMobile });
     window.__gt = world; // depuración: __gt.info()
     world.state.hero = prog(sections.hero); world.state.ruta = prog(sections.ruta); world.state.portal = prog(sections.portal);
     world.snap();
