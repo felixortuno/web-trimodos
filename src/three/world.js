@@ -1,0 +1,257 @@
+import * as THREE from 'three';
+import {
+  CONT, makeContainer, makeGantry, makeTruck, makeTrain, makeShip,
+  makeGround, makeRoad, makeRails, makeQuay, makeStack, makeWarehouse,
+} from './models.js';
+
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const seg = (p, a, b) => clamp((p - a) / (b - a));           // progreso local de un tramo
+const ease = (t) => t * t * (3 - 2 * t);                      // smoothstep
+const easeIO = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+// Disposición del mundo (eje X = sentido de la marcha)
+const Z_ROAD = 0, Z_RAIL = -8, Z_QUAY = -18, Z_SHIP = -24.5;
+const TRUCK_X0 = 7.6;                // camión aparcado bajo la grúa
+const TRAIN_X0 = 150, TRAIN_X1 = 380;
+const SLOT_WAGON = -3.3;             // hueco del contenedor en el vagón (local)
+const TRUCK_STOP = TRAIN_X0 + SLOT_WAGON + 3.6; // el camión para con la plataforma alineada con el vagón
+const SHIP_SLOT_X = 30;
+const SHIP_X0 = TRAIN_X1 + SLOT_WAGON - SHIP_SLOT_X;
+const SHIP_RUN = 150;
+
+export function createWorld(canvas, { logoImg, isMobile }) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isMobile, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobile ? 1.5 : 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.enabled = !isMobile;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+
+  const BG = new THREE.Color(0xF3F2EE);
+  const scene = new THREE.Scene();
+  scene.background = BG;
+  scene.fog = new THREE.Fog(BG, 70, 240);
+
+  const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 900);
+
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xd9d4c8, 1.25));
+  const sun = new THREE.DirectionalLight(0xffffff, 2.1);
+  sun.position.set(30, 50, 35);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 160 });
+  sun.shadow.bias = -0.0004;
+  scene.add(sun, sun.target);
+
+  // ---- Escenario ----
+  scene.add(makeGround(SHIP_X0 + 20));
+  scene.add(makeRoad(-80, TRUCK_STOP + 60, Z_ROAD));
+  scene.add(makeRails(TRAIN_X0 - 40, TRAIN_X1 + 40, Z_RAIL));
+  const quay = makeQuay(SHIP_X0 - 40, SHIP_X0 + SHIP_RUN + 140, Z_QUAY);
+  scene.add(quay);
+  scene.add(makeWarehouse(-40, -80, 64, 30, 12));
+  scene.add(makeWarehouse(70, -90, 80, 34, 13));
+  scene.add(makeStack(110, -16, 3, 2, 1));
+  scene.add(makeStack(220, -16, 4, 2, 2));
+  scene.add(makeStack(TRAIN_X1 - 50, 14, 5, 3, 3));
+
+  // ---- Grúa pórtico principal (hero) ----
+  const gantry = makeGantry();
+  scene.add(gantry);
+  const G = gantry.userData;
+
+  // ---- Grúas de transbordo (giradas 90°, cruzan los carriles) ----
+  const craneA = makeGantry(); craneA.rotation.y = Math.PI / 2; craneA.position.set(TRAIN_X0 + SLOT_WAGON, 0, (Z_ROAD + Z_RAIL) / 2); craneA.scale.setScalar(0.85); craneA.userData.spreader.rotation.y = Math.PI / 2; scene.add(craneA);
+  craneA.userData.setCable(8);
+  const craneB = makeGantry(); craneB.rotation.y = Math.PI / 2; craneB.position.set(TRAIN_X1 + SLOT_WAGON, 0, -18.5); craneB.scale.setScalar(1.4); craneB.userData.spreader.rotation.y = Math.PI / 2; scene.add(craneB);
+  craneB.userData.setCable(6);
+
+  // ---- Vehículos ----
+  const truck = makeTruck(); truck.position.set(TRUCK_X0, 0, Z_ROAD); scene.add(truck);
+  const train = makeTrain(); train.position.set(TRAIN_X0, 0, Z_RAIL); scene.add(train);
+  const ship = makeShip(); ship.position.set(SHIP_X0, 0, Z_SHIP); scene.add(ship);
+
+  // ---- El contenedor protagonista ----
+  const box = makeContainer(logoImg);
+  scene.add(box);
+  box.visible = false;
+
+  // estado
+  const state = { hero: 0, ruta: 0, portal: 0, heroI: { x: 0, y: 0, rot: 0, ready: false } };
+  const camPos = new THREE.Vector3(-2, 15, 74), camLook = new THREE.Vector3(-1, 9.5, 0);
+  const tPos = new THREE.Vector3(), tLook = new THREE.Vector3();
+  const tmp = new THREE.Vector3();
+  let W = 1, H = 1, time = 0, lastTruckX = TRUCK_X0, truckDist = 0, lastTrainX = TRAIN_X0, trainDist = 0;
+  let paused = false;
+
+  function resize() {
+    W = window.innerWidth; H = window.innerHeight;
+    renderer.setSize(W, H, false);
+    camera.aspect = W / H;
+    camera.fov = W < 700 ? 48 : 32;
+    camera.updateProjectionMatrix();
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  // coloca el contenedor en un punto del mundo (centro geométrico)
+  const placeBox = (x, y, z, ry = 0) => { box.position.set(x, y, z); box.rotation.set(0, ry, 0); };
+  const boxOnDeck = (deckY) => deckY + CONT.H / 2;
+
+  function update(dt) {
+    time += dt;
+    const h = state.hero, q = state.ruta, r = state.portal;
+
+    // ================= HERO =================
+    // a) baja el spreader · b) la I sube al gancho y se convierte en contenedor
+    // c) se iza · d) el carro se desplaza · e) se posa sobre el camión · f) suelta
+    const TROLLEY_Y = G.height + 0.2;
+    const DECK_TOP = truck.userData.deckY;
+    const lowLen = TROLLEY_Y - (boxOnDeck(DECK_TOP) + CONT.H / 2 + 0.18);
+    let cable, trolleyX;
+    const a = ease(seg(h, 0, 0.22)), c = ease(seg(h, 0.42, 0.56)), d = easeIO(seg(h, 0.56, 0.72)), e = ease(seg(h, 0.72, 0.86)), f = ease(seg(h, 0.88, 1));
+    trolleyX = lerp(-3, 4, d);
+    cable = lerp(3, 9.5, a);
+    cable = lerp(cable, 4.5, c);
+    cable = lerp(cable, lowLen, e);
+    cable = lerp(cable, 3, f);
+    const swing = Math.sin(time * 2) * 0.03 * (1 - e);                // balanceo
+    G.trolley.position.x = trolleyX;
+    G.setCable(cable);
+    G.spreader.rotation.z = swing;
+
+    const morph = seg(h, 0.3, 0.42);                                   // I → contenedor
+    const attached = h >= 0.3 && h < 0.86;
+    if (h < 0.3) box.visible = false;
+    else if (attached) {
+      box.visible = true;
+      G.spreader.getWorldPosition(tmp);
+      const s = lerp(0.2, 1, ease(morph));
+      box.scale.setScalar(s);
+      placeBox(tmp.x + Math.sin(swing) * (CONT.H / 2), tmp.y - 0.18 - CONT.H / 2 * s, tmp.z);
+      box.rotation.z = swing;
+    }
+    // proyección del gancho a pantalla para que la I del logo lo siga
+    G.spreader.getWorldPosition(tmp); tmp.y -= 0.3; tmp.project(camera);
+    state.heroI.x = (tmp.x * 0.5 + 0.5) * W;
+    state.heroI.y = (-tmp.y * 0.5 + 0.5) * H;
+    state.heroI.rot = swing;
+
+    // ================= RUTA =================
+    // camión
+    const qTruck = easeIO(seg(q, 0.02, 0.27));
+    let truckX = lerp(TRUCK_X0, TRUCK_STOP, qTruck);
+    const qLeave = ease(seg(q, 0.36, 0.5));
+    truckX += qLeave * 90;
+    truck.position.x = truckX;
+    truckDist += truckX - lastTruckX; lastTruckX = truckX;
+    truck.userData.wheels.forEach((w) => { w.rotation.z = -truckDist / w.userData.r; });
+
+    // tren
+    const qTrain = easeIO(seg(q, 0.37, 0.62));
+    const trainX = lerp(TRAIN_X0, TRAIN_X1, qTrain);
+    train.position.x = trainX;
+    trainDist += trainX - lastTrainX; lastTrainX = trainX;
+    train.userData.wheels.forEach((w) => { w.rotation.z = -trainDist / w.userData.r; });
+
+    // barco
+    const qShip = easeIO(seg(q, 0.71, 0.93));
+    const shipX = SHIP_X0 + qShip * SHIP_RUN;
+    ship.position.x = shipX;
+    ship.position.y = Math.sin(time * 0.9) * 0.12 * qShip;
+    ship.rotation.x = Math.sin(time * 0.7) * 0.006 * qShip;
+
+    // contenedor sobre cada medio + transbordos en arco
+    const tA = easeIO(seg(q, 0.27, 0.36));   // camión → tren
+    const tB = easeIO(seg(q, 0.62, 0.71));   // tren → barco
+    if (h >= 0.86) {
+      box.visible = true; box.scale.setScalar(1); box.rotation.set(0, 0, 0);
+      const onTruck = new THREE.Vector3(truck.position.x + truck.userData.deckX, boxOnDeck(DECK_TOP), Z_ROAD);
+      const onTrain = new THREE.Vector3(trainX + SLOT_WAGON, boxOnDeck(train.userData.deckY), Z_RAIL);
+      const onShip = new THREE.Vector3(shipX + SHIP_SLOT_X, boxOnDeck(3.8) + ship.position.y, Z_SHIP);
+      let p;
+      if (q < 0.27) p = onTruck;
+      else if (q < 0.36) {
+        const from = new THREE.Vector3(TRUCK_STOP + truck.userData.deckX, boxOnDeck(DECK_TOP), Z_ROAD);
+        p = from.clone().lerp(onTrain, tA); p.y += Math.sin(tA * Math.PI) * 7;
+        craneA.userData.trolley.position.x = -(p.z - craneA.position.z) / 0.85;
+        craneA.userData.setCable(clamp((craneA.userData.height + 0.2) - (p.y + CONT.H / 2) / 0.85, 1, 20));
+      } else if (q < 0.62) p = onTrain;
+      else if (q < 0.71) {
+        const from = new THREE.Vector3(TRAIN_X1 + SLOT_WAGON, boxOnDeck(train.userData.deckY), Z_RAIL);
+        p = from.clone().lerp(onShip, tB); p.y += Math.sin(tB * Math.PI) * 9;
+        craneB.userData.trolley.position.x = -(p.z - craneB.position.z) / 1.4;
+        craneB.userData.setCable(clamp((craneB.userData.height + 0.2) - (p.y + CONT.H / 2) / 1.4, 1, 22));
+      } else p = onShip;
+      placeBox(p.x, p.y, p.z);
+    }
+
+    // ================= PORTAL =================
+    const dOpen = ease(seg(r, 0.12, 0.42));
+    box.userData.openDoors(dOpen * (110 * Math.PI / 180));
+
+    // ================= CÁMARA =================
+    const heroCam = () => {
+      const k = ease(h);
+      const m = W < 700 ? 1.55 : 1; // en vertical, más distancia para que quepa la grúa
+      tPos.set(lerp(1, 3, k), lerp(15, 11, k) * (m > 1 ? 1.25 : 1), lerp(74, 52, k) * m);
+      tLook.set(lerp(1.5, 3, k), lerp(9.5, 6, k) + (m > 1 ? 3 : 0), 0);
+    };
+    const routeCam = () => {
+      const bx = box.position.x, by = box.position.y, bz = box.position.z;
+      // durante los transbordos y en el barco la cámara se eleva y se aleja
+      const lift = Math.max(Math.sin(seg(q, 0.25, 0.38) * Math.PI), Math.sin(seg(q, 0.6, 0.73) * Math.PI));
+      const sea = ease(seg(q, 0.66, 0.74));
+      // marco superior: el panel de contenido ocupa la mitad inferior
+      const mz = W < 700 ? 1.5 : 1;
+      tPos.set(bx - 4 - lift * 6, by + 4.5 + lift * 9 + sea * 5, bz + (30 + lift * 16 + sea * 16) * mz);
+      tLook.set(bx + 1, by - 4.5 - sea * 2, bz);
+    };
+    if (q <= 0) {
+      heroCam();
+      if (h > 0.86) { // mezcla hacia la cámara de ruta
+        const m = ease(seg(h, 0.86, 1));
+        const p1 = tPos.clone(), l1 = tLook.clone(); routeCam();
+        tPos.lerpVectors(p1, tPos, m); tLook.lerpVectors(l1, tLook, m);
+      }
+    } else routeCam();
+
+    if (r > 0) {
+      // detrás del contenedor (puertas en -X), entrar por las puertas
+      const bx = box.position.x, by = box.position.y, bz = box.position.z;
+      const behind = new THREE.Vector3(bx - 12, by + 1.4, bz + 0.4);
+      const inside = new THREE.Vector3(bx + 1.5, by, bz);
+      const k1 = easeIO(seg(r, 0, 0.18)), k2 = easeIO(seg(r, 0.42, 0.78));
+      const p0 = tPos.clone(), l0 = tLook.clone();
+      tPos.lerpVectors(p0, behind, k1);
+      tLook.lerpVectors(l0, new THREE.Vector3(bx, by, bz), k1);
+      tPos.lerp(inside, k2);
+      tLook.lerp(new THREE.Vector3(bx + 6, by, bz), k2);
+    }
+
+    const damp = 1 - Math.pow(0.0005, dt);
+    camPos.lerp(tPos, damp); camLook.lerp(tLook, damp);
+    camera.position.copy(camPos); camera.lookAt(camLook);
+
+    sun.position.set(camLook.x + 30, 50, camLook.z + 35);
+    sun.target.position.set(camLook.x, 0, camLook.z);
+
+    state.mode = q < 0.32 ? 0 : q < 0.665 ? 1 : 2;
+    state.heroI.ready = true;
+  }
+
+  function render(dt) {
+    if (paused) return;
+    update(Math.min(dt, 0.05));
+    renderer.render(scene, camera);
+  }
+
+  return {
+    state, render, resize,
+    setPaused(v) { paused = v; },
+    // salta la amortiguación (p. ej. al cargar a mitad de página)
+    snap() { update(0.016); camPos.copy(tPos); camLook.copy(tLook); },
+  };
+}

@@ -1,0 +1,209 @@
+import './styles.css';
+import Lenis from 'lenis';
+import { dict, applyLang, initialLang } from './i18n.js';
+import { createWorld } from './three/world.js';
+import mapData from './map-data.js';
+import heroBase from './assets/hero-sin-i.svg?raw';
+import heroI from './assets/hero-i.svg?raw';
+import simbolo from './assets/simbolo.svg?raw';
+
+const $ = (s) => document.querySelector(s);
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const isMobile = matchMedia('(max-width: 900px)').matches || matchMedia('(pointer: coarse)').matches;
+const BASE = import.meta.env.BASE_URL;
+
+// ---------- Logos inline ----------
+$('#heroBase').innerHTML = heroBase;
+$('#heroI').innerHTML = heroI;
+$('#loaderSym').innerHTML = simbolo.replace(/fill="[^"]*"/g, 'fill="currentColor"');
+$('#yr').textContent = new Date().getFullYear();
+
+// ---------- Idioma ----------
+let lang = initialLang();
+applyLang(lang);
+document.querySelectorAll('[data-lang]').forEach((b) => b.addEventListener('click', () => { lang = b.dataset.lang; applyLang(lang); }));
+
+// ---------- Scroll suave ----------
+const lenis = new Lenis({ lerp: 0.09, smoothWheel: true });
+document.querySelectorAll('a[href^="#"]').forEach((a) => a.addEventListener('click', (e) => {
+  const t = document.querySelector(a.getAttribute('href'));
+  if (t) { e.preventDefault(); lenis.scrollTo(t, { offset: 0, duration: 1.6 }); }
+}));
+
+// progreso 0..1 de una sección "scrolly" (altura > 100vh con sticky dentro)
+const prog = (el) => {
+  const r = el.getBoundingClientRect();
+  return clamp(-r.top / (r.height - innerHeight));
+};
+
+// ---------- WebGL ----------
+function hasWebGL() {
+  try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; }
+}
+
+const sections = { hero: $('#hero'), ruta: $('#ruta'), portal: $('#portal'), tray: $('#trayectoria') };
+const canvas = $('#gl');
+const blackout = $('#blackout');
+const track = $('#track');
+const heroIEl = $('#heroI');
+const heroLogo = $('#heroLogo');
+const nav = $('#nav');
+const modes = document.querySelectorAll('[data-mode]');
+const odo = $('#odo');
+const portalT = $('#portalT');
+let world = null;
+
+// centro de la I dentro del logo (coordenadas del viewBox 1268×296)
+const I_CX = 567 / 1268, I_CY = 218 / 296;
+heroIEl.style.transformOrigin = `${I_CX * 100}% ${I_CY * 100}%`;
+
+function loadImage(src) {
+  return new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+}
+
+async function boot() {
+  const logoImg = await loadImage(BASE + 'logos/grupo-color.png');
+  if (hasWebGL()) {
+    world = createWorld(canvas, { logoImg, isMobile });
+    world.state.hero = prog(sections.hero); world.state.ruta = prog(sections.ruta); world.state.portal = prog(sections.portal);
+    world.snap();
+  } else {
+    canvas.style.display = 'none';
+    document.body.classList.add('no-gl');
+  }
+  const ld = $('#loader'); const n = $('#loaderN');
+  let k = 0; const iv = setInterval(() => { k = Math.min(100, k + 9); n.textContent = String(k).padStart(3, '0'); if (k >= 100) { clearInterval(iv); ld.classList.add('done'); } }, 30);
+  requestAnimationFrame(loop);
+}
+
+let last = performance.now();
+function loop(now) {
+  const dt = (now - last) / 1000; last = now;
+  lenis.raf(now);
+  const vh = innerHeight;
+
+  const pH = prog(sections.hero), pR = prog(sections.ruta), pP = prog(sections.portal);
+
+  // ---------- HERO: la I sigue al gancho ----------
+  const lr = heroLogo.getBoundingClientRect();
+  const ix = lr.left + lr.width * I_CX, iy = lr.top + lr.height * I_CY;
+  if (world && world.state.heroI.ready) {
+    const hook = world.state.heroI;
+    const pull = clamp((pH - 0.16) / 0.2);             // la I vuela hacia el gancho
+    const k = pull * pull * (3 - 2 * pull);
+    const dx = (hook.x - ix) * k, dy = (hook.y + lr.height * 0.2 - iy) * k;
+    const fade = 1 - clamp((pH - 0.32) / 0.08);
+    heroIEl.style.transform = `translate(${dx}px, ${dy}px) rotate(${hook.rot * (0.4 + k)}rad) scale(${1 + k * 0.6})`;
+    heroIEl.style.opacity = fade;
+  }
+  const outH = clamp((pH - 0.5) / 0.15);
+  heroLogo.style.opacity = 1 - outH;
+  heroLogo.style.transform = `translateY(${-outH * 40}px)`;
+  document.querySelectorAll('.hero-claim, .hero-meta, .hero-kicker').forEach((el) => { el.style.opacity = 1 - clamp(pH / 0.25); });
+
+  // ---------- RUTA: pista horizontal ----------
+  const tw = track.scrollWidth - innerWidth;
+  const tp = clamp((pR - 0.02) / 0.94);
+  track.style.transform = `translate3d(${-tp * tw}px,0,0)`;
+  track.parentElement.style.setProperty('--dash', `${-pR * 4000}px`);
+  const cards = track.children.length;
+  odo.textContent = `${String(Math.min(cards, 1 + Math.floor(tp * cards * 0.999))).padStart(2, '0')} / ${String(cards).padStart(2, '0')}`;
+  const panel = track.parentElement;
+  panel.style.transform = `translateY(${(1 - clamp(pR / 0.04)) * 100}%)`;
+  if (world) modes.forEach((m) => m.classList.toggle('on', +m.dataset.mode === world.state.mode && pR > 0 && pR < 1));
+
+  // ---------- PORTAL ----------
+  const bo = clamp((pP - 0.62) / 0.16);
+  blackout.style.opacity = bo;
+  const pt = clamp((pP - 0.74) / 0.12);
+  portalT.style.opacity = pt * (1 - clamp((pP - 0.96) / 0.04));
+  portalT.style.transform = `translateY(${(1 - pt) * 30}px)`;
+
+  // ---------- Render 3D solo mientras se ve ----------
+  const glVisible = sections.portal.getBoundingClientRect().bottom > 0;
+  if (world) {
+    world.state.hero = pH; world.state.ruta = pR; world.state.portal = pP;
+    world.setPaused(!glVisible);
+    canvas.style.visibility = glVisible ? 'visible' : 'hidden';
+    world.render(dt);
+  }
+  if (!glVisible) blackout.style.opacity = 0;
+
+  // ---------- TRAYECTORIA ----------
+  const pT = prog(sections.tray);
+  const year = Math.round(1983 + pT * (new Date().getFullYear() - 1983));
+  yearEl.textContent = year;
+  let lastOn = null;
+  hitos.forEach((li) => { const on = year >= +li.dataset.y; li.classList.toggle('on', on); li.classList.remove('last'); if (on) lastOn = li; });
+  if (lastOn) lastOn.classList.add('last');
+  const n = trayImgs.length;
+  trayImgs.forEach((img, i) => {
+    const center = i / (n - 1);
+    img.style.opacity = clamp(1 - Math.abs(pT - center) * (n - 1));
+    img.style.transform = `scale(${1.08 - 0.08 * clamp(1 - Math.abs(pT - center) * (n - 1))})`;
+  });
+
+  // ---------- NAV ----------
+  nav.classList.toggle('solid', scrollY > 40 && (pH >= 1 || pH === 0 && scrollY > vh));
+  const probe = document.elementsFromPoint(innerWidth / 2, 40).find((el) => el.closest && el.closest('.dark, .tray, .foot'));
+  nav.classList.toggle('on-dark', !!probe || (pP > 0.6 && pP < 1));
+
+  requestAnimationFrame(loop);
+}
+
+const yearEl = $('#year');
+const hitos = [...document.querySelectorAll('#hitos li')];
+const trayImgs = [...document.querySelectorAll('#trayPhotos img')];
+
+// ---------- Empresas: revelado ----------
+const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && e.target.classList.add('in')), { threshold: 0.35 });
+document.querySelectorAll('.emp').forEach((el) => io.observe(el));
+
+// ---------- Mapa de la red ----------
+const NODES = [
+  { id: 'castellon', name: 'Castellón', types: ['centro', 'puerto'], es: 'Sede (Grao de Castelló) · Centro logístico · Puerto', en: 'Head office (Grao de Castelló) · Logistics centre · Port' },
+  { id: 'burriana', name: 'Burriana', types: ['centro'], es: 'Centro logístico (2019)', en: 'Logistics centre (2019)' },
+  { id: 'sevilla', name: 'Sevilla', types: ['centro'], es: 'Sede (1994) · Centro logístico con vía de tren dentro de la nave', en: 'Office (1994) · Logistics centre with rail track inside' },
+  { id: 'valencia', name: 'Valencia', types: ['flota', 'puerto'], es: 'Flota fija · Puerto (Valenciaport)', en: 'Dedicated fleet · Port (Valenciaport)' },
+  { id: 'barcelona', name: 'Barcelona', types: ['flota'], es: 'Flota fija', en: 'Dedicated fleet' },
+  { id: 'tarragona', name: 'Tarragona', types: ['flota'], es: 'Flota fija', en: 'Dedicated fleet' },
+  { id: 'murcia', name: 'Murcia', types: ['flota'], es: 'Flota fija', en: 'Dedicated fleet' },
+  { id: 'granada', name: 'Granada', types: ['flota'], es: 'Flota fija', en: 'Dedicated fleet' },
+  { id: 'huelva', name: 'Huelva', types: ['origen'], es: 'Origen de STINSA (1983)', en: 'Where STINSA began (1983)' },
+];
+const COL = { centro: '#F8D800', flota: '#F07848', puerto: '#009890', origen: '#141414' };
+function buildMap() {
+  const { W, H, d, pts } = mapData;
+  const hub = pts.castellon;
+  const routes = NODES.filter((n) => n.id !== 'castellon').map((n) => {
+    const [x, y] = pts[n.id]; const mx = (x + hub[0]) / 2, my = (y + hub[1]) / 2 - Math.hypot(x - hub[0], y - hub[1]) * 0.18;
+    return `<path class="route" data-to="${n.id}" d="M${hub[0]},${hub[1]} Q${mx},${my} ${x},${y}"/>`;
+  }).join('');
+  const nodes = NODES.map((n) => {
+    const [x, y] = pts[n.id]; const t = n.types[0];
+    const right = x < 700; const lx = right ? 16 : -16; const anchor = right ? 'start' : 'end';
+    const ring = n.types[1] ? `<circle r="11" fill="none" stroke="${COL[n.types[1]]}" stroke-width="3"/>` : '';
+    return `<g class="node" data-id="${n.id}" data-types="${n.types.join(' ')}" transform="translate(${x},${y})">
+      <circle class="halo" r="26" fill="${COL[t]}"/>${ring}
+      <circle r="6.5" fill="${COL[t]}" stroke="#141414" stroke-width="1.5"/>
+      <rect x="-22" y="-22" width="44" height="44" fill="transparent"/>
+      <text x="${lx}" y="5" text-anchor="${anchor}">${n.name}</text></g>`;
+  }).join('');
+  $('#redMap').innerHTML = `<svg viewBox="-20 -20 ${W + 40} ${H + 40}" role="img" aria-label="Mapa de la red logística de Grupo Trimodos"><path class="land" d="${d}"/>${routes}${nodes}</svg>`;
+  const info = $('#redInfo');
+  document.querySelectorAll('.node').forEach((g) => {
+    const n = NODES.find((x) => x.id === g.dataset.id);
+    const show = () => { info.textContent = `${n.name} — ${n[lang] || n.es}`; document.querySelectorAll('.route').forEach((r) => r.style.opacity = r.dataset.to === n.id ? 1 : ''); };
+    g.addEventListener('mouseenter', show); g.addEventListener('click', show);
+  });
+  const active = new Set(['centro', 'flota', 'puerto', 'origen']);
+  document.querySelectorAll('#filtros button').forEach((b) => b.addEventListener('click', () => {
+    const f = b.dataset.f; active.has(f) ? active.delete(f) : active.add(f); b.classList.toggle('on', active.has(f));
+    document.querySelectorAll('.node').forEach((g) => g.classList.toggle('off', !g.dataset.types.split(' ').some((t) => active.has(t))));
+    document.querySelectorAll('.route').forEach((r) => { const g = document.querySelector(`.node[data-id="${r.dataset.to}"]`); r.style.display = g.classList.contains('off') ? 'none' : ''; });
+  }));
+}
+buildMap();
+
+boot();
+export { dict };

@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Grupo Trimodos — Transporte intermodal, logística y almacenaje</title>
+  <meta name="description" content="Grupo familiar de transporte y logística intermodal: ferrocarril, carretera y mar. Stinsa, Transargi e Intraser. Grao de Castelló y Sevilla." />
+  <meta property="og:title" content="Grupo Trimodos" />
+  <meta property="og:description" content="Transporte intermodal por ferrocarril, carretera y mar." />
+  <meta property="og:image" content="./img/camion-nave.jpg" />
+  <link rel="icon" type="image/svg+xml" href="./logos/simbolo.svg" />
+  <meta name="theme-color" content="#F3F2EE" />
+</head>
+<body>
+  <div id="loader"><div class="loader-sym" id="loaderSym"></div><span class="loader-n mono" id="loaderN">000</span></div>
+
+  <header class="nav" id="nav">
+    <a href="#top" class="nav-logo" aria-label="Grupo Trimodos"><img src="./logos/grupo-color.png" alt="Grupo Trimodos" /></a>
+    <nav class="nav-links">
+      <a href="#ruta" data-i18n="nav.servicios">Servicios</a>
+      <a href="#empresas" data-i18n="nav.empresas">Empresas</a>
+      <a href="#trayectoria" data-i18n="nav.trayectoria">Trayectoria</a>
+      <a href="#red" data-i18n="nav.red">Red</a>
+    </nav>
+    <div class="nav-right">
+      <div class="lang"><button data-lang="es">ES</button><span>/</span><button data-lang="en">EN</button></div>
+      <a href="#contacto" class="btn" data-i18n="nav.cta">¿Hablamos?</a>
+    </div>
+  </header>
+
+  <canvas id="gl" aria-hidden="true"></canvas>
+  <div id="blackout" aria-hidden="true"></div>
+
+  <main id="top">
+    <!-- 1. HERO: la grúa pórtico saca la I de TRIMODOS y la convierte en contenedor -->
+    <section id="hero" class="scrolly" style="--len:320vh">
+      <div class="sticky">
+        <p class="hero-kicker mono" data-i18n="hero.kicker">Transporte · Logística · Almacenaje</p>
+        <div class="hero-logo" id="heroLogo">
+          <div class="hero-logo-base" id="heroBase"></div>
+          <div class="hero-logo-i" id="heroI"></div>
+        </div>
+        <p class="hero-claim" data-i18n="hero.claim">Tres modos de mover tu mercancía. Un solo grupo.</p>
+        <div class="hero-meta">
+          <span class="mono" data-i18n="hero.since">Desde 1983</span>
+          <span class="scroll-hint mono"><i></i><b data-i18n="hero.scroll">Desliza</b></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. RUTA: pantalla partida. Arriba el 3D (camión → tren → barco); abajo el contenido se desplaza en horizontal -->
+    <section id="ruta" class="scrolly" style="--len:760vh">
+      <div class="sticky">
+        <div class="ruta-hud">
+          <div class="modes mono">
+            <span data-mode="0">Carretera</span><span data-mode="1">Ferrocarril</span><span data-mode="2">Marítimo</span>
+          </div>
+          <div class="odo mono"><span id="odo">01 / 06</span></div>
+        </div>
+        <div class="ruta-panel">
+          <div class="track" id="track">
+            <article class="card card-intro">
+              <span class="k mono" data-i18n="ruta.p0.k">01 — El grupo</span>
+              <h2 data-i18n="ruta.p0.t">La I de Trimodos es la de intermodal.</h2>
+              <p data-i18n="ruta.p0.d"></p>
+            </article>
+            <article class="card"><span class="k mono" data-i18n="ruta.p1.k"></span><h3 data-i18n="ruta.p1.t"></h3><p data-i18n="ruta.p1.d"></p><img src="./img/conductor.jpg" alt="" loading="lazy" /></article>
+            <article class="card accent-stinsa"><span class="k mono" data-i18n="ruta.p2.k"></span><h3 data-i18n="ruta.p2.t"></h3><p data-i18n="ruta.p2.d"></p><img src="./img/ferrocarril.jpg" alt="" loading="lazy" /></article>
+            <article class="card"><span class="k mono" data-i18n="ruta.p3.k"></span><h3 data-i18n="ruta.p3.t"></h3><p data-i18n="ruta.p3.d"></p><img src="./img/terminal.jpg" alt="" loading="lazy" /></article>
+            <article class="card"><span class="k mono" data-i18n="ruta.p4.k"></span><h3 data-i18n="ruta.p4.t"></h3><p data-i18n="ruta.p4.d"></p><img src="./img/almacen.jpg" alt="" loading="lazy" /></article>
+            <article class="card accent-yellow"><span class="k mono" data-i18n="ruta.p5.k"></span><h3 data-i18n="ruta.p5.t"></h3><p data-i18n="ruta.p5.d"></p><img src="./img/trafico.jpg" alt="" loading="lazy" /></article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. PORTAL: la cámara va detrás del contenedor, se abren las puertas y entramos -->
+    <section id="portal" class="scrolly" style="--len:240vh">
+      <div class="sticky"><h2 class="portal-t" id="portalT" data-i18n="portal.t">Dentro de cada contenedor, un equipo.</h2></div>
+    </section>
+
+    <!-- 4. EMPRESAS -->
+    <section id="empresas" class="dark">
+      <div class="wrap">
+        <span class="k mono" data-i18n="emp.kicker">Nuestras empresas</span>
+        <h2 class="big" data-i18n="emp.titulo"></h2>
+      </div>
+      <div class="emp-grid">
+        <article class="emp" style="--c:#009890">
+          <div class="emp-logo"><img src="./logos/stinsa-color.svg" alt="Stinsa" /></div>
+          <span class="tag mono" data-i18n="emp.stinsa.tag"></span>
+          <p data-i18n="emp.stinsa.d"></p>
+          <ul><li data-i18n="emp.stinsa.l1"></li><li data-i18n="emp.stinsa.l2"></li><li data-i18n="emp.stinsa.l3"></li></ul>
+          <div class="emp-foot mono"><a href="tel:+34964526061">+34 964 526 061</a><a href="tel:+34954250979">Andalucía +34 954 250 979</a></div>
+        </article>
+        <article class="emp" style="--c:#F07848">
+          <div class="emp-logo"><img src="./logos/transargi-color.svg" alt="Transargi" /></div>
+          <span class="tag mono" data-i18n="emp.transargi.tag"></span>
+          <p data-i18n="emp.transargi.d"></p>
+          <ul><li data-i18n="emp.transargi.l1"></li><li data-i18n="emp.transargi.l2"></li><li data-i18n="emp.transargi.l3"></li></ul>
+          <div class="emp-foot mono"><a href="tel:+34964200311">+34 964 200 311</a></div>
+        </article>
+        <article class="emp" style="--c:var(--intraser)">
+          <!-- Intraser no tiene logotipo: se muestra el nombre en su color -->
+          <div class="emp-logo emp-logo-txt">Intraser</div>
+          <span class="tag mono" data-i18n="emp.intraser.tag"></span>
+          <p data-i18n="emp.intraser.d"></p>
+          <ul><li data-i18n="emp.intraser.l1"></li><li data-i18n="emp.intraser.l2"></li><li data-i18n="emp.intraser.l3"></li></ul>
+          <div class="emp-foot mono"><a href="tel:+34670258022">+34 670 258 022</a><a href="mailto:soporte@intraser.es">soporte@intraser.es</a></div>
+        </article>
+      </div>
+    </section>
+
+    <!-- 5. TRAYECTORIA: contador de años con fotos que se funden con el scroll -->
+    <section id="trayectoria" class="scrolly" style="--len:420vh">
+      <div class="sticky tray">
+        <div class="tray-photos" id="trayPhotos">
+          <img src="./img/ferrocarril.jpg" alt="" /><img src="./img/terminal.jpg" alt="" /><img src="./img/almacen.jpg" alt="" /><img src="./img/camion-nave.jpg" alt="" /><img src="./img/equipo.jpg" alt="" />
+        </div>
+        <div class="tray-ui">
+          <span class="k mono" data-i18n="tray.kicker">Trayectoria</span>
+          <h2 data-i18n="tray.titulo"></h2>
+          <div class="year mono" id="year">1983</div>
+          <ol class="hitos" id="hitos">
+            <li data-y="1983"><b class="mono">1983</b><span data-i18n="tray.h1983"></span></li>
+            <li data-y="1994"><b class="mono">1994</b><span data-i18n="tray.h1994"></span></li>
+            <li data-y="1996"><b class="mono">1996</b><span data-i18n="tray.h1996"></span></li>
+            <li data-y="2015"><b class="mono">2015</b><span data-i18n="tray.h2015"></span></li>
+            <li data-y="2019"><b class="mono">2019</b><span data-i18n="tray.h2019"></span></li>
+            <li data-y="2021"><b class="mono">2021</b><span data-i18n="tray.h2021"></span></li>
+            <li data-y="2022"><b class="mono">2022</b><span data-i18n="tray.h2022"></span></li>
+            <li data-y="2023"><b class="mono">2023</b><span data-i18n="tray.h2023"></span></li>
+            <li data-y="2024"><b class="mono">2024</b><span data-i18n="tray.h2024"></span></li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. RED: mapa con selector de nodos -->
+    <section id="red">
+      <div class="red-grid">
+        <div class="red-txt">
+          <span class="k mono" data-i18n="red.kicker">Red logística</span>
+          <h2 class="big" data-i18n="red.titulo"></h2>
+          <p data-i18n="red.d"></p>
+          <div class="filtros" id="filtros">
+            <button class="on" data-f="centro"><i class="dot centro"></i><span data-i18n="red.f.centro"></span></button>
+            <button class="on" data-f="flota"><i class="dot flota"></i><span data-i18n="red.f.flota"></span></button>
+            <button class="on" data-f="puerto"><i class="dot puerto"></i><span data-i18n="red.f.puerto"></span></button>
+            <button class="on" data-f="origen"><i class="dot origen"></i><span data-i18n="red.f.origen"></span></button>
+          </div>
+          <div class="red-info mono" id="redInfo">—</div>
+        </div>
+        <div class="red-map" id="redMap"></div>
+      </div>
+    </section>
+
+    <!-- 7. COMPROMISOS -->
+    <section id="compromisos" class="dark">
+      <div class="wrap"><span class="k mono" data-i18n="comp.kicker">Compromisos</span></div>
+      <ul class="comp" id="comp">
+        <li><span class="mono">01</span><h3 data-i18n="comp.1"></h3><p data-i18n="comp.1d"></p></li>
+        <li><span class="mono">02</span><h3 data-i18n="comp.2"></h3><p data-i18n="comp.2d"></p></li>
+        <li><span class="mono">03</span><h3 data-i18n="comp.3"></h3><p data-i18n="comp.3d"></p></li>
+        <li><span class="mono">04</span><h3 data-i18n="comp.4"></h3><p data-i18n="comp.4d"></p></li>
+        <li><span class="mono">05</span><h3 data-i18n="comp.5"></h3><p data-i18n="comp.5d"></p></li>
+      </ul>
+    </section>
+
+    <!-- 8. CONTACTO -->
+    <section id="contacto">
+      <div class="wrap cont">
+        <span class="k mono" data-i18n="cont.kicker">Contacto</span>
+        <h2 class="huge" data-i18n="cont.titulo">¿Hablamos?</h2>
+        <p data-i18n="cont.d"></p>
+        <div class="cont-grid">
+          <a class="cont-card" href="tel:+34964526061" style="--c:#009890"><img src="./logos/stinsa-color.svg" alt="Stinsa" /><span class="mono">+34 964 526 061</span></a>
+          <a class="cont-card" href="tel:+34954250979" style="--c:#009890"><img src="./logos/stinsa-color.svg" alt="Stinsa Andalucía" /><span class="mono">Andalucía · +34 954 250 979</span></a>
+          <a class="cont-card" href="tel:+34964200311" style="--c:#F07848"><img src="./logos/transargi-color.svg" alt="Transargi" /><span class="mono">+34 964 200 311</span></a>
+          <a class="cont-card" href="tel:+34670258022" style="--c:var(--intraser)"><b class="emp-logo-txt sm">Intraser</b><span class="mono">+34 670 258 022</span></a>
+        </div>
+        <a class="btn btn-big" href="mailto:comercial@grupotrimodos.com"><span data-i18n="cont.escribe">Escríbenos</span> · comercial@grupotrimodos.com</a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="foot-top">
+      <img src="./logos/grupo-color.png" alt="Grupo Trimodos" class="foot-logo" />
+      <div class="foot-links">
+        <a href="https://grupo-trimodos.github.io/revision-gasoleo/" target="_blank" rel="noopener" data-i18n="pie.gasoil">Revisión gasóleo</a>
+        <a href="https://www.grupotrimodos.com/web/login" rel="noopener" data-i18n="pie.login">Acceso clientes</a>
+        <a href="https://www.grupotrimodos.com/politicas" rel="noopener" data-i18n="pie.politicas">Políticas</a>
+        <a href="https://www.grupotrimodos.com/cookie-policy" rel="noopener" data-i18n="pie.cookies">Política de cookies</a>
+        <a href="https://www.linkedin.com/company/grupotrimodos" target="_blank" rel="noopener">LinkedIn</a>
+      </div>
+    </div>
+    <!-- PENDIENTE: confirmar texto/cifras de las ayudas y añadir los logos oficiales de financiación -->
+    <p class="ayudas" data-i18n="pie.ayudas"></p>
+    <p class="mono copy">© <span id="yr"></span> Grupo Trimodos · Stinsa · Transargi · Intraser</p>
+  </footer>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
