@@ -29,6 +29,7 @@ function mergeStatic(group, keep = new Set()) {
 import {
   CONT, makeContainer, makeGantry, makeTruck, makeTrain, makeShip,
   makeGround, makeRoad, makeRails, makeQuay, makeStack, makeWarehouse, makeVilarealOffice,
+  makeSky, makeLampPosts, makeIndustrialSkyline,
 } from './models.js';
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -61,24 +62,28 @@ export function createWorld(canvas, { logoImg, truckDecal, isMobile }) {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   // corrección de color neutra (Khronos PBR Neutral): respeta los colores de marca sin saturarlos
   renderer.toneMapping = THREE.NeutralToneMapping;
-  renderer.toneMappingExposure = 0.92;
+  renderer.toneMappingExposure = 0.95;
   renderer.shadowMap.enabled = LEVELS[level].shadows;
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
   const BG = new THREE.Color(0xF3F2EE);
   const scene = new THREE.Scene();
-  scene.background = BG;
-  scene.fog = new THREE.Fog(BG, 70, 240);
+  // cielo real con bruma en el horizonte (la niebla toma el color del horizonte)
+  const HAZE = new THREE.Color(0xe6e1d4);
+  scene.background = HAZE;
+  scene.fog = new THREE.Fog(HAZE, 110, 480);
+  const sky = makeSky(); scene.add(sky);
 
   const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 900);
 
   // iluminación de entorno: reflejos reales en pintura, metal y cristal
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.32;
-  scene.add(new THREE.HemisphereLight(0xf4f1ea, 0xb8b0a0, 0.35));
-  const sun = new THREE.DirectionalLight(0xfff1dc, 2.4);
-  sun.position.set(30, 50, 35);
+  scene.environmentIntensity = 0.38;
+  scene.add(new THREE.HemisphereLight(0xbcd3ec, 0xb3a58c, 0.62));
+  // sol de tarde: más bajo y cálido, sombras largas
+  const sun = new THREE.DirectionalLight(0xffe9cc, 2.7);
+  sun.position.set(-38, 34, 30);
   sun.castShadow = true;
   sun.shadow.mapSize.set(LEVELS[level].shadow, LEVELS[level].shadow);
   sun.shadow.radius = 3;
@@ -89,6 +94,9 @@ export function createWorld(canvas, { logoImg, truckDecal, isMobile }) {
 
   // ---- Escenario ----
   scene.add(makeGround(SHIP_X0 + 20));
+  // horizonte industrial y portuario (sin campo): naves, cerámicas, silos y grúas de puerto
+  scene.add(mergeStatic(makeIndustrialSkyline()));
+  scene.add(makeLampPosts(-60, TRUCK_STOP + 40, -5.4));
   scene.add(makeRoad(-80, TRUCK_STOP + 60, Z_ROAD));
   scene.add(makeRails(TRAIN_X0 - 40, TRAIN_X1 + 40, Z_RAIL));
   const quay = makeQuay(SHIP_X0 - 40, SHIP_X0 + SHIP_RUN + 140, Z_QUAY);
@@ -131,12 +139,20 @@ export function createWorld(canvas, { logoImg, truckDecal, isMobile }) {
   let W = 1, H = 1, time = 0, lastTruckX = TRUCK_X0, truckDist = 0, lastTrainX = TRAIN_X0, trainDist = 0;
   let paused = false, settling = true;
 
+  // desplazamiento del encuadre: en el inicio la escena vive en la mitad derecha (el logo, a la izquierda)
+  let shiftNow = window.innerWidth < 900 ? 0 : 0.21;
+  function applyShift(f) {
+    shiftNow = f;
+    if (Math.abs(f) < 1e-4) camera.clearViewOffset(); else camera.setViewOffset(W, H, -f * W, 0, W, H);
+    camera.updateProjectionMatrix();
+  }
+
   function resize() {
     W = window.innerWidth; H = window.innerHeight;
     renderer.setSize(W, H, false);
     camera.aspect = W / H;
     camera.fov = W < 700 ? 48 : 32;
-    camera.updateProjectionMatrix();
+    applyShift(shiftNow);
   }
   resize();
   window.addEventListener('resize', resize);
@@ -240,9 +256,10 @@ export function createWorld(canvas, { logoImg, truckDecal, isMobile }) {
     // ================= CÁMARA =================
     const heroCam = () => {
       const k = ease(h);
-      const m = W < 700 ? 1.55 : 1; // en vertical, más distancia para que quepa la grúa
-      tPos.set(lerp(1, 3, k), lerp(15, 11, k) * (m > 1 ? 1.25 : 1), lerp(74, 52, k) * m);
-      tLook.set(lerp(1.5, 3, k), lerp(9.5, 6, k) + (m > 1 ? 3 : 0), 0);
+      const m = W < 700 ? 1.6 : 1; // en vertical, más distancia para que quepa la grúa
+      // ligera vista de tres cuartos desde la izquierda: da profundidad a la grúa y a la oficina
+      tPos.set(lerp(-14, 2, k), lerp(13, 10.5, k) * (m > 1 ? 1.25 : 1), lerp(66, 50, k) * m);
+      tLook.set(lerp(2, 3, k), lerp(8.6, 6, k) + (m > 1 ? 4 : 0), lerp(-4, 0, k));
     };
     const routeCam = () => {
       const bx = box.position.x, by = box.position.y, bz = box.position.z;
@@ -285,10 +302,15 @@ export function createWorld(canvas, { logoImg, truckDecal, isMobile }) {
 
     const damp = 1 - Math.pow(0.0005, dt);
     camPos.lerp(tPos, damp); camLook.lerp(tLook, damp);
+    // encuadre: escena a la derecha mientras está el logo; se recentra al pasar a la ruta
+    const targetShift = W < 900 ? 0 : 0.21 * (1 - ease(seg(h, 0.6, 0.97)));
+    const ns = shiftNow + (targetShift - shiftNow) * damp;
+    if (Math.abs(ns - shiftNow) > 1e-5) applyShift(ns);
+    sky.position.copy(camPos);
     camera.position.copy(camPos); camera.lookAt(camLook);
     settling = camPos.distanceTo(tPos) > 0.03 || camLook.distanceTo(tLook) > 0.03;
 
-    sun.position.set(camLook.x + 30, 50, camLook.z + 35);
+    sun.position.set(camLook.x - 38, 34, camLook.z + 30);
     sun.target.position.set(camLook.x, 0, camLook.z);
 
     state.mode = q < 0.32 ? 0 : q < 0.665 ? 1 : 2;

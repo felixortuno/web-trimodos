@@ -352,8 +352,8 @@ export function makeShip() {
 // ---------- Escenario: carretera, vías, muelle y mar ----------
 export function makeGround(extent) {
   const g = new THREE.Group();
-  const gt = canvasTex(noiseCanvas(256, [214, 213, 209], 12), extent / 18, 400 / 18);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(extent, 400), new THREE.MeshStandardMaterial({ map: gt, roughness: 0.95 }));
+  const gt = concreteTexture(); gt.repeat.set(extent / 8, 400 / 8);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(extent, 400), new THREE.MeshStandardMaterial({ map: gt, roughness: 0.92 }));
   ground.rotation.x = -Math.PI / 2; ground.position.x = extent / 2 - 60; ground.receiveShadow = true; g.add(ground);
   return g;
 }
@@ -361,7 +361,7 @@ export function makeGround(extent) {
 export function makeRoad(x0, x1, z) {
   const g = new THREE.Group();
   const L = x1 - x0;
-  const at = canvasTex(noiseCanvas(256, [62, 63, 65], 26, 3), L / 6, 9 / 6);
+  const at = canvasTex(noiseCanvas(256, [54, 55, 57], 22, 3), L / 6, 9 / 6);
   const road = new THREE.Mesh(new THREE.PlaneGeometry(L, 9), new THREE.MeshStandardMaterial({ map: at, roughness: 0.9 }));
   road.rotation.x = -Math.PI / 2; road.position.set(x0 + L / 2, 0.01, z); road.receiveShadow = true; g.add(road);
   const dashGeo = new THREE.PlaneGeometry(3, 0.18); const dashMat = new THREE.MeshBasicMaterial({ color: 0xf2f2f2 });
@@ -520,5 +520,103 @@ export function makeVilarealOffice() {
   const steps = box(3, 0.45, 1.4, mat(0xb9b4aa)); steps.position.set(L / 2 + SW / 2, 0.2, SD / 2 + 0.4); g.add(steps);
 
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  return g;
+}
+
+// ---------- Ambiente realista: cielo, montañas, vegetación mediterránea y farolas ----------
+export function makeSky() {
+  const geo = new THREE.SphereGeometry(800, 32, 16);
+  const m = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: { top: { value: new THREE.Color(0x6f9fd0) }, mid: { value: new THREE.Color(0xb7d0e8) }, horizon: { value: new THREE.Color(0xeae4d6) } },
+    vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 horizon; varying vec3 vP;
+      void main(){ float h = clamp(vP.y, -0.1, 1.0);
+        vec3 c = mix(horizon, mid, smoothstep(0.0, 0.12, h));
+        c = mix(c, top, smoothstep(0.12, 0.6, h));
+        gl_FragColor = vec4(c, 1.0); }`,
+  });
+  const s = new THREE.Mesh(geo, m); s.renderOrder = -1; s.frustumCulled = false;
+  return s;
+}
+
+
+
+export function makeLampPosts(x0, x1, z, step = 22) {
+  const n = Math.floor((x1 - x0) / step) + 1;
+  const g = new THREE.Group();
+  const pole = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.09, 0.12, 8, 8), new THREE.MeshStandardMaterial({ color: 0x8c9095, metalness: 0.6, roughness: 0.4 }), n);
+  const arm = new THREE.InstancedMesh(new THREE.BoxGeometry(1.6, 0.1, 0.12), pole.material, n);
+  const head = new THREE.InstancedMesh(new THREE.BoxGeometry(0.6, 0.14, 0.3), new THREE.MeshStandardMaterial({ color: 0x2a2b2d, roughness: 0.5 }), n);
+  const m = new THREE.Matrix4();
+  for (let i = 0; i < n; i++) {
+    const x = x0 + i * step;
+    m.makeTranslation(x, 4, z); pole.setMatrixAt(i, m);
+    m.makeTranslation(x, 7.9, z + 0.7); arm.setMatrixAt(i, m);
+    m.makeTranslation(x, 7.85, z + 1.4); head.setMatrixAt(i, m);
+  }
+  [pole, arm, head].forEach((im) => { im.castShadow = true; g.add(im); });
+  return g;
+}
+
+// hormigón de patio con juntas
+export function concreteTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d');
+  const img = x.createImageData(512, 512); let seed = 99; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 512 * 512; i++) { const n = (rnd() - 0.5) * 18; img.data[i * 4] = 178 + n; img.data[i * 4 + 1] = 175 + n; img.data[i * 4 + 2] = 168 + n; img.data[i * 4 + 3] = 255; }
+  x.putImageData(img, 0, 0);
+  for (let i = 0; i < 70; i++) { x.fillStyle = `rgba(70,62,52,${rnd() * 0.09})`; x.beginPath(); x.ellipse(rnd() * 512, rnd() * 512, 20 + rnd() * 60, 10 + rnd() * 40, rnd() * 3, 0, Math.PI * 2); x.fill(); }
+  x.fillStyle = 'rgba(60,58,54,.22)'; x.fillRect(0, 0, 512, 2); x.fillRect(0, 0, 2, 512);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+
+// ---------- Horizonte industrial y portuario (Grao de Castelló): naves, cerámicas, chimeneas, silos y grúas de puerto ----------
+export function makeIndustrialSkyline() {
+  const g = new THREE.Group();
+  let seed = 21; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const wallCols = [0xd9d5cc, 0xc9c6bf, 0xb9bcbf, 0xd2cbbd, 0xa9aeb3];
+  const roofCols = [0x8f9499, 0x7f858b, 0x9a9690];
+  const walls = wallCols.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9 }));
+  const roofs = roofCols.map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7, metalness: 0.2 }));
+  const unit = new THREE.BoxGeometry(1, 1, 1);
+  // naves en dos líneas de profundidad
+  for (let row = 0; row < 2; row++) for (let i = 0; i < 18; i++) {
+    const w = 30 + rnd() * 60, h = 9 + rnd() * 10 + row * 4, d = 25 + rnd() * 25;
+    const x = -320 + i * 52 + rnd() * 20, z = -120 - row * 75 - rnd() * 25;
+    const b = new THREE.Mesh(unit, walls[(i + row) % walls.length]); b.scale.set(w, h, d); b.position.set(x, h / 2, z); g.add(b);
+    const r = new THREE.Mesh(unit, roofs[i % roofs.length]); r.scale.set(w + 0.6, 0.8, d + 0.6); r.position.set(x, h + 0.4, z); g.add(r);
+    if (rnd() < 0.45) { // franja de color en fachada (naves logísticas)
+      const band = new THREE.Mesh(unit, new THREE.MeshStandardMaterial({ color: [0x2d5d8a, 0x8a2f2a, 0x3b6b4a, 0x6b6f75][i % 4], roughness: 0.8 }));
+      band.scale.set(w + 0.1, 1.2, d + 0.1); band.position.set(x, h - 1.6, z); g.add(band);
+    }
+  }
+  // fábricas cerámicas: chimeneas con franjas rojas y blancas
+  const chimW = new THREE.MeshStandardMaterial({ color: 0xece9e2, roughness: 0.8 });
+  const chimR = new THREE.MeshStandardMaterial({ color: 0xb53a2c, roughness: 0.8 });
+  for (let i = 0; i < 6; i++) {
+    const x = -260 + i * 110 + rnd() * 40, z = -150 - rnd() * 60, H = 40 + rnd() * 25;
+    for (let k = 0; k < 6; k++) {
+      const seg = new THREE.Mesh(new THREE.CylinderGeometry(1.5 - k * 0.08, 1.6 - k * 0.08, H / 6, 14), k % 2 ? chimR : chimW);
+      seg.position.set(x, H / 12 + k * H / 6, z); g.add(seg);
+    }
+  }
+  // silos
+  const siloM = new THREE.MeshStandardMaterial({ color: 0xcfd3d6, metalness: 0.5, roughness: 0.35 });
+  for (let i = 0; i < 5; i++) {
+    const x = 60 + i * 9, z = -112;
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(4, 4, 24, 20), siloM); c.position.set(x, 12, z); g.add(c);
+    const top = new THREE.Mesh(new THREE.ConeGeometry(4.2, 3, 20), siloM); top.position.set(x, 25.5, z); g.add(top);
+  }
+  // grúas portuarias (STS) a la derecha, hacia el puerto
+  const craneM = new THREE.MeshStandardMaterial({ color: 0xd2d6da, roughness: 0.5, metalness: 0.3 });
+  const craneR = new THREE.MeshStandardMaterial({ color: 0xc0392b, roughness: 0.6 });
+  for (let i = 0; i < 4; i++) {
+    const c = new THREE.Group(); const x = 190 + i * 34, z = -170;
+    for (const sx of [-6, 6]) for (const sz of [-5, 5]) { const leg = new THREE.Mesh(unit, i % 2 ? craneR : craneM); leg.scale.set(1.2, 34, 1.2); leg.position.set(sx, 17, sz); c.add(leg); }
+    const beam = new THREE.Mesh(unit, i % 2 ? craneR : craneM); beam.scale.set(1.6, 2, 62); beam.position.set(0, 36, 12); c.add(beam);
+    const mach = new THREE.Mesh(unit, craneM); mach.scale.set(8, 5, 9); mach.position.set(0, 39, -2); c.add(mach);
+    const boomUp = new THREE.Mesh(unit, i % 2 ? craneR : craneM); boomUp.scale.set(1.2, 1.2, 30); boomUp.position.set(0, 48, -10); boomUp.rotation.x = -0.45; c.add(boomUp);
+    c.position.set(x, 0, z); g.add(c);
+  }
   return g;
 }

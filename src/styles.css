@@ -71,15 +71,17 @@ main, footer { position: relative; z-index: 2; }
 .scrolly { height: var(--len); position: relative; }
 .sticky { position: sticky; top: 0; height: 100vh; overflow: hidden; }
 
-/* Hero */
-#hero .sticky { display: flex; flex-direction: column; justify-content: flex-end; padding: 0 var(--pad) var(--pad); pointer-events: none; }
-.hero-kicker { position: absolute; top: 110px; left: var(--pad); color: var(--muted); }
-.hero-logo { position: relative; width: min(86vw, 1200px); aspect-ratio: 1268 / 296; color: var(--ink); }
+/* Hero: logo y texto a la izquierda, escena 3D a la derecha (sin solaparse) */
+#hero .sticky { display: flex; flex-direction: column; justify-content: center; padding: 90px var(--pad) var(--pad); pointer-events: none; }
+#hero .sticky::before { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(246,244,239,.96) 0%, rgba(246,244,239,.86) 30%, rgba(246,244,239,.35) 46%, rgba(246,244,239,0) 58%); opacity: var(--veil, 1); }
+#hero .sticky > * { position: relative; }
+.hero-kicker { position: absolute !important; top: 110px; left: var(--pad); color: var(--muted); }
+.hero-logo { position: relative; width: min(40vw, 680px); aspect-ratio: 1268 / 296; color: var(--ink); }
 .hero-logo-base, .hero-logo-i { position: absolute; inset: 0; }
 .hero-logo svg { width: 100%; height: 100%; display: block; }
 .hero-logo-i { will-change: transform; z-index: 2; }
-.hero-claim { font-size: clamp(20px, 2.2vw, 30px); font-weight: 500; max-width: 32ch; margin-top: 28px; letter-spacing: -.01em; }
-.hero-meta { display: flex; justify-content: space-between; margin-top: 28px; color: var(--muted); }
+.hero-claim { font-size: clamp(19px, 1.7vw, 26px); font-weight: 500; max-width: 27ch; margin-top: 30px; letter-spacing: -.01em; color: #2a2a2a; }
+.hero-meta { position: absolute !important; left: var(--pad); right: var(--pad); bottom: var(--pad); display: flex; justify-content: space-between; color: var(--muted); }
 .scroll-hint { display: inline-flex; align-items: center; gap: 10px; }
 .scroll-hint i { width: 1px; height: 28px; background: currentColor; animation: hint 1.8s ease-in-out infinite; transform-origin: top; }
 @keyframes hint { 0%,100% { transform: scaleY(.2); } 50% { transform: scaleY(1); } }
@@ -225,6 +227,9 @@ main, footer { position: relative; z-index: 2; }
   .card-intro { width: 88vw; }
   .card img { width: 40%; height: 38%; }
   .ruta-panel { height: 50vh; }
+  #hero .sticky { justify-content: flex-start; padding-top: 150px; }
+  #hero .sticky::before { background: linear-gradient(180deg, rgba(246,244,239,.95) 0%, rgba(246,244,239,.75) 34%, rgba(246,244,239,0) 52%); }
+  .hero-logo { width: 84vw; }
   .ruta-hud { top: 74px; }
   .odo { display: none; }
   .modes span { padding: 5px 9px; font-size: 10px; }

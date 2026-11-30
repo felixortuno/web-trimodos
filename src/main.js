@@ -138,9 +138,10 @@ function loop(now) {
     heroIEl.style.transform = `translate(${dx}px, ${dy}px) rotate(${hook.rot * (0.4 + k)}rad) scale(${1 - k * 0.45})`;
     heroIEl.style.opacity = fade;
   }
-  const outH = clamp((pH - 0.5) / 0.15);
+  const outH = clamp((pH - 0.4) / 0.14);
   heroLogo.style.opacity = 1 - outH;
   heroLogo.style.transform = `translateY(${-outH * 40}px)`;
+  sections.hero.querySelector('.sticky').style.setProperty('--veil', String(1 - clamp((pH - 0.42) / 0.22)));
   document.querySelectorAll('.hero-claim, .hero-meta, .hero-kicker').forEach((el) => { el.style.opacity = 1 - clamp(pH / 0.25); });
 
   // ---------- RUTA: pista horizontal ----------
