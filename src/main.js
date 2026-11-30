@@ -3,8 +3,8 @@ import Lenis from 'lenis';
 import { dict, applyLang, initialLang } from './i18n.js';
 import { createWorld } from './three/world.js';
 import mapData from './map-data.js';
-import heroBase from './assets/hero-sin-i.svg?raw';
-import heroI from './assets/hero-i.svg?raw';
+import heroBase from './assets/hero-texto.svg?raw';
+import heroI from './assets/hero-simbolo.svg?raw';
 import simbolo from './assets/simbolo.svg?raw';
 
 const $ = (s) => document.querySelector(s);
@@ -53,8 +53,8 @@ const odo = $('#odo');
 const portalT = $('#portalT');
 let world = null;
 
-// centro de la I dentro del logo (coordenadas del viewBox 1268×296)
-const I_CX = 567 / 1268, I_CY = 218 / 296;
+// centro del símbolo dentro del logo (coordenadas del viewBox 1268×296)
+const I_CX = 150 / 1268, I_CY = 148 / 296;
 heroIEl.style.transformOrigin = `${I_CX * 100}% ${I_CY * 100}%`;
 
 function loadImage(src) {
@@ -89,11 +89,11 @@ function loop(now) {
   const ix = lr.left + lr.width * I_CX, iy = lr.top + lr.height * I_CY;
   if (world && world.state.heroI.ready) {
     const hook = world.state.heroI;
-    const pull = clamp((pH - 0.16) / 0.2);             // la I vuela hacia el gancho
+    const pull = clamp((pH - 0.16) / 0.2);             // el símbolo vuela hacia el gancho
     const k = pull * pull * (3 - 2 * pull);
-    const dx = (hook.x - ix) * k, dy = (hook.y + lr.height * 0.2 - iy) * k;
+    const dx = (hook.x - ix) * k, dy = (hook.y + lr.height * 0.25 - iy) * k;
     const fade = 1 - clamp((pH - 0.32) / 0.08);
-    heroIEl.style.transform = `translate(${dx}px, ${dy}px) rotate(${hook.rot * (0.4 + k)}rad) scale(${1 + k * 0.6})`;
+    heroIEl.style.transform = `translate(${dx}px, ${dy}px) rotate(${hook.rot * (0.4 + k)}rad) scale(${1 - k * 0.45})`;
     heroIEl.style.opacity = fade;
   }
   const outH = clamp((pH - 0.5) / 0.15);

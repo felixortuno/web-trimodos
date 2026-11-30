@@ -32,7 +32,7 @@
   <div id="blackout" aria-hidden="true"></div>
 
   <main id="top">
-    <!-- 1. HERO: la grúa pórtico saca la I de TRIMODOS y la convierte en contenedor -->
+    <!-- 1. HERO: la grúa pórtico saca el símbolo del logo y lo convierte en el contenedor que baja al camión -->
     <section id="hero" class="scrolly" style="--len:320vh">
       <div class="sticky">
         <p class="hero-kicker mono" data-i18n="hero.kicker">Transporte · Logística · Almacenaje</p>
@@ -91,7 +91,7 @@
           <span class="tag mono" data-i18n="emp.stinsa.tag"></span>
           <p data-i18n="emp.stinsa.d"></p>
           <ul><li data-i18n="emp.stinsa.l1"></li><li data-i18n="emp.stinsa.l2"></li><li data-i18n="emp.stinsa.l3"></li></ul>
-          <div class="emp-foot mono"><a href="tel:+34964526061">+34 964 526 061</a><a href="tel:+34954250979">Andalucía +34 954 250 979</a></div>
+          <div class="emp-foot mono"><a href="tel:+34964526061">+34 964 526 061</a><a href="tel:+34954250979">Sevilla +34 954 250 979</a></div>
         </article>
         <article class="emp" style="--c:#F07848">
           <div class="emp-logo"><img src="./logos/transargi-color.svg" alt="Transargi" /></div>
@@ -174,10 +174,15 @@
         <h2 class="huge" data-i18n="cont.titulo">¿Hablamos?</h2>
         <p data-i18n="cont.d"></p>
         <div class="cont-grid">
-          <a class="cont-card" href="tel:+34964526061" style="--c:#009890"><img src="./logos/stinsa-color.svg" alt="Stinsa" /><span class="mono">+34 964 526 061</span></a>
-          <a class="cont-card" href="tel:+34954250979" style="--c:#009890"><img src="./logos/stinsa-color.svg" alt="Stinsa Andalucía" /><span class="mono">Andalucía · +34 954 250 979</span></a>
-          <a class="cont-card" href="tel:+34964200311" style="--c:#F07848"><img src="./logos/transargi-color.svg" alt="Transargi" /><span class="mono">+34 964 200 311</span></a>
-          <a class="cont-card" href="tel:+34670258022" style="--c:var(--intraser)"><b class="emp-logo-txt sm">Intraser</b><span class="mono">+34 670 258 022</span></a>
+          <div class="cont-card" style="--c:#009890">
+            <img src="./logos/stinsa-color.svg" alt="Stinsa" />
+            <div class="cont-tels mono">
+              <a href="tel:+34964526061"><em>Castellón</em><span>+34 964 526 061</span></a>
+              <a href="tel:+34954250979"><em>Sevilla</em><span>+34 954 250 979</span></a>
+            </div>
+          </div>
+          <a class="cont-card" href="tel:+34964200311" style="--c:#F07848"><img src="./logos/transargi-color.svg" alt="Transargi" /><div class="cont-tels mono"><span>+34 964 200 311</span></div></a>
+          <a class="cont-card" href="tel:+34670258022" style="--c:var(--intraser)"><b class="emp-logo-txt sm">Intraser</b><div class="cont-tels mono"><span>+34 670 258 022</span></div></a>
         </div>
         <a class="btn btn-big" href="mailto:comercial@grupotrimodos.com"><span data-i18n="cont.escribe">Escríbenos</span> · comercial@grupotrimodos.com</a>
       </div>

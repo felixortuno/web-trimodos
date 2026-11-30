@@ -25,8 +25,8 @@ function corrugatedTexture(logoImg, side = true) {
   }
   x.fillStyle = 'rgba(0,0,0,0.12)'; x.fillRect(0, 0, c.width, 10); x.fillRect(0, c.height - 10, c.width, 10);
   if (side && logoImg) {
-    const h = 120, w = h * (logoImg.width / logoImg.height);
-    x.drawImage(logoImg, 70, c.height / 2 - h / 2, w, h);
+    const h = 170, w = h * (logoImg.width / logoImg.height);
+    x.drawImage(logoImg, (c.width - w) / 2, c.height / 2 - h / 2, w, h);
   }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
