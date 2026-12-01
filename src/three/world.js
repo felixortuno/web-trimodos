@@ -29,7 +29,7 @@ function mergeStatic(group, keep = new Set()) {
 import {
   CONT, makeContainer, makeGantry, makeTruck, makeTrain, makeShip,
   makeGround, makeRoad, makeRails, makeQuay, makeStack, makeWarehouse, makeVilarealOffice,
-  makeSky, makeLampPosts, makeIndustrialSkyline,
+  makeSky, makeLampPosts, makeIndustrialSkyline, makeHistoricGantry,
 } from './models.js';
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -96,21 +96,24 @@ export function createWorld(canvas, { logoImg, truckDecal, isMobile }) {
   scene.add(makeGround(SHIP_X0 + 20));
   // horizonte industrial y portuario (sin campo): naves, cerámicas, silos y grúas de puerto
   scene.add(mergeStatic(makeIndustrialSkyline()));
-  scene.add(makeLampPosts(-60, TRUCK_STOP + 40, -5.4));
+  scene.add(makeLampPosts(24, TRUCK_STOP + 40, -5.4));
   scene.add(makeRoad(-80, TRUCK_STOP + 60, Z_ROAD));
   scene.add(makeRails(TRAIN_X0 - 40, TRAIN_X1 + 40, Z_RAIL));
   const quay = makeQuay(SHIP_X0 - 40, SHIP_X0 + SHIP_RUN + 140, Z_QUAY);
   scene.add(quay);
   // primera oficina de Vila-real, detrás de la grúa, con su tramo de vía delante
-  const office = mergeStatic(makeVilarealOffice()); office.position.set(-6, 0, -30); scene.add(office);
-  scene.add(makeRails(-70, 70, -19));
+  const office = mergeStatic(makeVilarealOffice()); office.position.set(44, 0, -25); scene.add(office);
+  scene.add(makeRails(-80, TRAIN_X0 - 40, Z_RAIL));
   scene.add(mergeStatic(makeWarehouse(150, -100, 80, 34, 13)));
   scene.add(mergeStatic(makeStack(110, -16, 3, 2, 1)));
   scene.add(mergeStatic(makeStack(220, -16, 4, 2, 2)));
   scene.add(mergeStatic(makeStack(TRAIN_X1 - 50, 14, 5, 3, 3)));
 
   // ---- Grúa pórtico principal (hero) ----
-  const gantry = makeGantry();
+  // grúa pórtico histórica sobre la vía y la carretera, delante de la oficina (el gancho cae sobre la carretera)
+  const GZ = (Z_ROAD + Z_RAIL) / 2 - 0.2;
+  const gantry = makeHistoricGantry({ span: 20, height: 15, depth: 17, hookZ: Z_ROAD - GZ });
+  gantry.position.z = GZ;
   mergeStatic(gantry, new Set([gantry.userData.trolley]));
   scene.add(gantry);
   const G = gantry.userData;

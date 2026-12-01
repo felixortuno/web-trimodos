@@ -454,70 +454,79 @@ function stoneTexture() {
 }
 
 export function makeVilarealOffice() {
+  // Fiel a las fotos originales: nave de mercancías con tejado de teja y gran alero, hastial de tablones
+  // de madera con el cartel de STINSA, anexo de piedra con puerta acristalada y, al lado, el edificio ocre de la estación.
   const g = new THREE.Group();
-  const L = 38, D = 9, WALL = 4.4;
-  const plaster = mat(0xe2d8c6, { roughness: 0.95 });
-  const wood = mat(0x6e4b30, { roughness: 0.8 });
-  const dark = mat(0x5a554e, { roughness: 1 });
+  const L = 38, D = 10, WALL = 4.6;
+  const plaster = mat(0xd9cfbd, { roughness: 0.95 });
+  const wood = mat(0x5a3d29, { roughness: 0.85 });
+  const winM = mat(0x2c343b, { roughness: 0.25, metalness: 0.4 });
   const tiles = tileTexture();
+  const plank = woodPlankTexture();
 
-  // andén / muelle de carga
-  const dock = box(L + 2, 0.9, D + 4, mat(0xb9b4aa, { roughness: 1 })); dock.position.set(0, 0.45, 0.6); g.add(dock);
-  // muros (trasero y laterales) y fondo oscuro del muelle abierto
-  const back = box(L, WALL, 0.35, plaster); back.position.set(0, 0.9 + WALL / 2, -D / 2); g.add(back);
-  const inner = box(L - 0.6, WALL - 0.2, 0.1, dark); inner.position.set(0, 0.9 + WALL / 2, -D / 2 + 0.25); g.add(inner);
-  for (const sx of [-1, 1]) { const w = box(0.35, WALL, D, plaster); w.position.set(sx * L / 2, 0.9 + WALL / 2, 0); g.add(w); }
-  // ventanas en el muro lateral izquierdo
-  const winM = mat(0x3a4148, { roughness: 0.3, metalness: 0.4 });
-  for (const z of [-2, 1.5]) { const wn = box(0.1, 1.6, 1.6, winM); wn.position.set(-L / 2 - 0.2, 3.2, z); g.add(wn); }
-
-  // pilares de madera del alero y viga
-  const eaveZ = D / 2 + 2.2;
+  // andén y nave
+  const dock = box(L + 2, 0.8, D + 5, mat(0xa9a59c, { roughness: 1 })); dock.position.set(0, 0.4, 0.8); g.add(dock);
+  const back = box(L, WALL, 0.35, plaster); back.position.set(0, 0.8 + WALL / 2, -D / 2); g.add(back);
+  const pt = plank.clone(); pt.needsUpdate = true; pt.repeat.set(L / 6, 1);
+  const front = box(L - 0.4, WALL, 0.3, new THREE.MeshStandardMaterial({ map: pt, roughness: 0.85 })); front.position.set(0, 0.8 + WALL / 2, D / 2 - 0.4); g.add(front);
+  // huecos/ventanas a lo largo del frente (como en la foto)
+  for (let x = -L / 2 + 3; x <= L / 2 - 3; x += 3.6) { const w = box(1.3, 2.2, 0.1, winM); w.position.set(x, 0.8 + 2.2, D / 2 - 0.22); g.add(w); }
+  // pilares de madera y alero profundo
+  const eaveZ = D / 2 + 2.8;
   for (let x = -L / 2 + 1; x <= L / 2 - 1; x += 4.2) {
-    const p = box(0.3, WALL + 0.4, 0.3, wood); p.position.set(x, 0.9 + (WALL + 0.4) / 2, eaveZ - 0.3); g.add(p);
-    const brace = box(0.18, 1.6, 0.18, wood); brace.position.set(x, 0.9 + WALL - 0.5, eaveZ - 1.1); brace.rotation.x = 0.7; g.add(brace);
+    const p = box(0.3, WALL + 0.5, 0.3, wood); p.position.set(x, 0.8 + (WALL + 0.5) / 2, eaveZ - 0.3); g.add(p);
+    const br = box(0.18, 1.8, 0.18, wood); br.position.set(x, 0.8 + WALL - 0.4, eaveZ - 1.2); br.rotation.x = 0.75; g.add(br);
   }
-  const beam = box(L, 0.35, 0.35, wood); beam.position.set(0, 0.9 + WALL + 0.3, eaveZ - 0.3); g.add(beam);
-  // cerramiento acristalado bajo el alero (como en la foto)
-  const glassM = new THREE.MeshStandardMaterial({ color: 0x9aa6ad, roughness: 0.15, metalness: 0.3, transparent: true, opacity: 0.45 });
-  const glass = box(L - 1, 2.6, 0.05, glassM); glass.position.set(0, 0.9 + 1.3, D / 2 + 0.4); g.add(glass);
-  const plinth = box(L - 1, 0.8, 0.3, plaster); plinth.position.set(0, 0.9 + 0.4, D / 2 + 0.4); g.add(plinth);
-
-  // tejado a dos aguas de teja (cumbrera a lo largo de X)
-  const ridgeY = 0.9 + WALL + 2.6, span = (D / 2 + 2.6);
-  const slope = Math.atan2(2.6, span);
-  const roofLen = Math.hypot(span, 2.6) + 0.2;
+  // tejado a dos aguas de teja con alero grande
+  const rise = 3.4, half = D / 2 + 3.2;
+  const slope = Math.atan2(rise, half), roofLen = Math.hypot(half, rise) + 0.2;
+  const ridgeY = 0.8 + WALL + rise;
   for (const sz of [-1, 1]) {
     const tex = tiles.clone(); tex.needsUpdate = true; tex.repeat.set(L / 4, roofLen / 2);
-    const r = new THREE.Mesh(new THREE.BoxGeometry(L + 1.2, 0.22, roofLen), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 }));
-    r.castShadow = true; r.receiveShadow = true;
-    r.position.set(0, ridgeY - Math.sin(slope) * roofLen / 2, sz * Math.cos(slope) * roofLen / 2 + (sz > 0 ? 0.4 : 0));
-    r.rotation.x = sz * slope; g.add(r);
-    // alero de madera visto por debajo
-    const soffit = box(L + 1, 0.08, roofLen * 0.95, wood); soffit.position.copy(r.position); soffit.position.y -= 0.18; soffit.rotation.x = sz * slope; g.add(soffit);
+    const r = new THREE.Mesh(new THREE.BoxGeometry(L + 2.4, 0.22, roofLen), new THREE.MeshStandardMaterial({ map: tex, color: 0xb9988a, roughness: 0.9 }));
+    r.position.set(0, ridgeY - Math.sin(slope) * roofLen / 2, sz * Math.cos(slope) * roofLen / 2); r.rotation.x = sz * slope; g.add(r);
+    const soffit = box(L + 2.2, 0.06, roofLen * 0.96, wood); soffit.position.copy(r.position); soffit.position.y -= 0.17; soffit.rotation.x = sz * slope; g.add(soffit);
   }
-  const ridge = box(L + 1.3, 0.3, 0.4, mat(0x9c4f30)); ridge.position.set(0, ridgeY + 0.05, 0.2); g.add(ridge);
-  // hastial del extremo izquierdo
-  const gable = new THREE.Shape(); gable.moveTo(-D / 2, 0); gable.lineTo(D / 2, 0); gable.lineTo(0, 2.6); gable.lineTo(-D / 2, 0);
-  const gm = new THREE.Mesh(new THREE.ExtrudeGeometry(gable, { depth: 0.35, bevelEnabled: false }), plaster);
-  gm.rotation.y = Math.PI / 2; gm.position.set(-L / 2 - 0.17, 0.9 + WALL, 0); g.add(gm);
-  // cartel de la empresa en el hastial
-  const sign = box(0.08, 0.8, 2.4, mat(0xf4f4f1)); sign.position.set(-L / 2 - 0.25, 0.9 + WALL + 0.8, 0); g.add(sign);
+  const ridge = box(L + 2.5, 0.28, 0.4, mat(0x7d5040)); ridge.position.set(0, ridgeY + 0.05, 0); g.add(ridge);
+  // hastiales de tablones de madera oscura (los dos extremos)
+  const gable = new THREE.Shape(); gable.moveTo(-D / 2, 0); gable.lineTo(D / 2, 0); gable.lineTo(D / 2, WALL); gable.lineTo(0, WALL + rise); gable.lineTo(-D / 2, WALL); gable.lineTo(-D / 2, 0);
+  const gt = plank.clone(); gt.needsUpdate = true; gt.repeat.set(0.12, 0.12);
+  const gableM = new THREE.MeshStandardMaterial({ map: gt, roughness: 0.85 });
+  for (const sx of [-1, 1]) {
+    const gm = new THREE.Mesh(new THREE.ExtrudeGeometry(gable, { depth: 0.3, bevelEnabled: false }), gableM);
+    gm.rotation.y = Math.PI / 2; gm.position.set(sx * L / 2 - 0.15, 0.8, 0); gm.castShadow = true; g.add(gm);
+  }
+  // cartel original: "Servicios de Tráficos Intermodales, S.A. · STINSA"
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 1.7), new THREE.MeshStandardMaterial({ map: stinsaSignTexture(), roughness: 0.5 }));
+  sign.position.set(-L / 2 - 0.35, 0.8 + WALL + 0.9, 1.6); sign.rotation.y = -Math.PI / 2; g.add(sign);
 
-  // cuerpo de piedra de dos alturas en el extremo derecho
-  const st = stoneTexture(); st.repeat.set(2, 2);
+  // anexo de piedra en el hastial, con puerta acristalada blanca, escalones y franja roja
+  const st = stoneTexture(); st.repeat.set(2.2, 1.2);
   const stoneM = new THREE.MeshStandardMaterial({ map: st, roughness: 0.95 });
-  const SW = 8, SH = 8.2, SD = D + 1;
-  const tower = box(SW, SH, SD, stoneM); tower.position.set(L / 2 + SW / 2, SH / 2, -0.5); g.add(tower);
-  const cornice = box(SW + 0.4, 0.35, SD + 0.4, mat(0xd9cdb4)); cornice.position.set(L / 2 + SW / 2, SH, -0.5); g.add(cornice);
-  const hip = new THREE.Mesh(new THREE.ConeGeometry(Math.hypot(SW, SD) / 2 + 0.3, 2.4, 4, 1), new THREE.MeshStandardMaterial({ map: tiles, roughness: 0.85 }));
-  hip.rotation.y = Math.PI / 4; hip.scale.set(SW / Math.hypot(SW, SD) * 1.42, 1, SD / Math.hypot(SW, SD) * 1.42); hip.position.set(L / 2 + SW / 2, SH + 1.35, -0.5); hip.castShadow = true; g.add(hip);
-  for (const fy of [2.4, 5.8]) for (const fx of [-2, 2]) {
-    const w = box(1.2, 1.7, 0.1, winM); w.position.set(L / 2 + SW / 2 + fx, fy, SD / 2 - 0.45); g.add(w);
-    const sill = box(1.5, 0.15, 0.3, mat(0xd9cdb4)); sill.position.set(L / 2 + SW / 2 + fx, fy - 0.95, SD / 2 - 0.35); g.add(sill);
+  const AW = 3.4, AD = 7, AH = 3.6;
+  const annex = box(AW, AH, AD, stoneM); annex.position.set(-L / 2 - AW / 2, 0.8 + AH / 2, 0.8); g.add(annex);
+  const aroof = box(AW + 0.3, 0.25, AD + 0.3, mat(0x9a9a96)); aroof.position.set(-L / 2 - AW / 2, 0.8 + AH + 0.12, 0.8); g.add(aroof);
+  const band = box(0.12, 0.28, 3.2, mat(0x9b2a22)); band.position.set(-L / 2 - AW - 0.06, 0.8 + AH - 0.5, 0.2); g.add(band);
+  const doorF = box(0.08, 2.5, 1.9, mat(0xf4f4f1, { roughness: 0.4 })); doorF.position.set(-L / 2 - AW - 0.04, 0.8 + 1.3, 0.2); g.add(doorF);
+  for (const dz of [-0.45, 0.45]) { const gl = box(0.09, 2.2, 0.78, winM); gl.position.set(-L / 2 - AW - 0.05, 0.8 + 1.3, 0.2 + dz); g.add(gl); }
+  for (let i = 0; i < 3; i++) { const step = box(0.5, 0.25, 2.6, mat(0xb8b2a6)); step.position.set(-L / 2 - AW - 0.3 - i * 0.45, 0.8 - 0.12 - i * 0.25, 0.2); g.add(step); }
+  const green = box(0.08, 1.0, 0.8, mat(0x1f6a46)); green.position.set(-L / 2 - AW - 0.06, 0.8 + 2.3, 2.6); g.add(green);
+
+  // edificio antiguo de la estación: dos alturas, ocre, tejado plano con cornisa y vanos en arco
+  const ow = ochreWallTexture(); ow.repeat.set(3, 2);
+  const ochreM = new THREE.MeshStandardMaterial({ map: ow, roughness: 0.95 });
+  const SW = 14, SH = 8.6, SD = 11;
+  const sx0 = -L / 2 - AW - SW / 2 - 2.5, sz0 = -11;
+  const station = box(SW, SH, SD, ochreM); station.position.set(sx0, SH / 2, sz0); g.add(station);
+  const cornice = box(SW + 0.6, 0.5, SD + 0.6, mat(0xcbb08f)); cornice.position.set(sx0, SH + 0.05, sz0); g.add(cornice);
+  const parapet = box(SW + 0.2, 0.7, SD + 0.2, ochreM); parapet.position.set(sx0, SH + 0.6, sz0); g.add(parapet);
+  const arch = new THREE.Shape(); arch.moveTo(-0.7, 0); arch.lineTo(0.7, 0); arch.lineTo(0.7, 1.6); arch.absarc(0, 1.6, 0.7, 0, Math.PI, false); arch.lineTo(-0.7, 0);
+  const archGeo = new THREE.ShapeGeometry(arch);
+  const archM = new THREE.MeshStandardMaterial({ color: 0x3a3532, roughness: 0.6, side: THREE.DoubleSide });
+  for (const fy of [1.0, 5.0]) for (let i = 0; i < 4; i++) {
+    const a = new THREE.Mesh(archGeo, archM); a.position.set(sx0 - SW / 2 + 2 + i * 3.3, fy, sz0 + SD / 2 + 0.02); g.add(a);
   }
-  const door = box(1.5, 2.5, 0.1, wood); door.position.set(L / 2 + SW / 2, 1.25 + 0.9, SD / 2 - 0.45); g.add(door);
-  const steps = box(3, 0.45, 1.4, mat(0xb9b4aa)); steps.position.set(L / 2 + SW / 2, 0.2, SD / 2 + 0.4); g.add(steps);
+  const balcony = box(4.2, 0.18, 0.9, mat(0xcbb08f)); balcony.position.set(sx0 + 2, 4.7, sz0 + SD / 2 + 0.45); g.add(balcony);
 
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   return g;
@@ -619,4 +628,108 @@ export function makeIndustrialSkyline() {
     c.position.set(x, 0, z); g.add(c);
   }
   return g;
+}
+
+// ---------- Grúa pórtico histórica de Vila-real (según la foto original) ----------
+// Pórtico amarillo ocre sobre la vía, patas en trapecio arriostradas, caseta con barandillas y cabina colgada.
+// Misma interfaz que makeGantry: trolley, spreader, setCable(len), trolleyY.
+function beamBetween(a, b, t, m) {
+  const d = new THREE.Vector3().subVectors(b, a); const len = d.length();
+  const mesh = box(t, len, t, m);
+  mesh.position.copy(a).addScaledVector(d, 0.5);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+  return mesh;
+}
+export function makeHistoricGantry({ span = 20, height = 15, depth = 16, hookZ = 0 } = {}) {
+  const g = new THREE.Group();
+  const OCHRE = 0xe2b02a;
+  const mY = mat(OCHRE, { roughness: 0.55, metalness: 0.2 });
+  const mD = mat(0x3a3a38, { roughness: 0.7 });
+  const topD = depth - 4;           // las patas se abren hacia abajo (trapecio)
+  const H = height;
+  for (const sx of [-1, 1]) {
+    const x = sx * span / 2;
+    for (const sz of [-1, 1]) {
+      g.add(beamBetween(new THREE.Vector3(x, 0.6, sz * depth / 2), new THREE.Vector3(x, H, sz * topD / 2), 0.75, mY));
+      // bogie de rodadura sobre carril
+      const bog = box(2.2, 0.9, 1.1, mD); bog.position.set(x, 0.45, sz * depth / 2); g.add(bog);
+    }
+    // travesaños y cruz de San Andrés del pórtico
+    const tie = box(0.5, 0.5, topD + 1.2, mY); tie.position.set(x, H * 0.62, 0); g.add(tie);
+    g.add(beamBetween(new THREE.Vector3(x, 1.2, -depth / 2 + 0.6), new THREE.Vector3(x, H * 0.62, 0.2), 0.3, mY));
+    g.add(beamBetween(new THREE.Vector3(x, 1.2, depth / 2 - 0.6), new THREE.Vector3(x, H * 0.62, -0.2), 0.3, mY));
+    const head = box(1.4, 1.2, topD + 1.6, mY); head.position.set(x, H + 0.2, 0); g.add(head);
+    // carril en el suelo
+    const rail = box(0.25, 0.18, depth + 6, mat(0x8f949a, { metalness: 0.8, roughness: 0.3 })); rail.position.set(x, 0.09, 0); g.add(rail);
+  }
+  // vigas principales
+  for (const sz of [-1, 1]) {
+    const beam = box(span + 3, 1.5, 0.9, mY); beam.position.set(0, H + 1.1, sz * topD / 2); g.add(beam);
+    // barandilla sobre la viga
+    const rail = box(span + 3, 0.06, 0.06, mY); rail.position.set(0, H + 2.85, sz * (topD / 2 + 0.3)); g.add(rail);
+    for (let i = 0; i <= 8; i++) { const p = box(0.06, 1, 0.06, mY); p.position.set(-span / 2 - 1.5 + i * (span + 3) / 8, H + 2.35, sz * (topD / 2 + 0.3)); g.add(p); }
+  }
+  // cabina del operador colgada bajo la viga, junto a una pata
+  const cab = new THREE.Mesh(new RoundedBoxGeometry(2.2, 2.0, 2.2, 2, 0.1), mat(0xe9e6df)); cab.position.set(span / 2 - 2.4, H - 1.2, topD / 2 - 1.4); cab.castShadow = true; g.add(cab);
+  const cg = box(0.05, 1.0, 1.8, mat(0x1d2a33, { metalness: 0.6, roughness: 0.1 })); cg.position.set(span / 2 - 3.52, H - 1.0, topD / 2 - 1.4); g.add(cg);
+
+  // carro con caseta de maquinaria y barandillas
+  const BEAM_TOP = H + 1.85;
+  const trolley = new THREE.Group(); trolley.position.y = BEAM_TOP;
+  const frame = box(4.2, 0.35, topD + 1.2, mD); frame.position.y = 0.2; trolley.add(frame);
+  const house = new THREE.Mesh(new RoundedBoxGeometry(3.6, 1.8, 3.4, 2, 0.08), mat(OCHRE, { roughness: 0.6 })); house.position.set(0, 1.3, hookZ); house.castShadow = true; trolley.add(house);
+  const roof = box(3.9, 0.15, 3.7, mD); roof.position.set(0, 2.28, hookZ); trolley.add(roof);
+  for (const sx of [-1, 1]) { const hr = box(0.05, 0.05, topD + 1.2, mY); hr.position.set(sx * 2.05, 1.25, 0); trolley.add(hr);
+    for (let i = -2; i <= 2; i++) { const p = box(0.05, 0.9, 0.05, mY); p.position.set(sx * 2.05, 0.8, i * (topD / 5)); trolley.add(p); } }
+  g.add(trolley);
+  const cableMat = mat(0x222222, { metalness: 0.6 });
+  const cables = [];
+  for (const cz of [-0.9, 0.9]) for (const cx of [-1.2, 1.2]) {
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1, 6), cableMat);
+    c.position.set(cx, 0, hookZ + cz); trolley.add(c); cables.push(c);
+  }
+  const spreader = new THREE.Group();
+  const sp = box(CONT.L, 0.35, 0.5, mY); spreader.add(sp);
+  const sp2 = box(0.5, 0.35, CONT.W, mY); sp2.position.x = -CONT.L / 2 + 0.25; spreader.add(sp2);
+  const sp3 = sp2.clone(); sp3.position.x = CONT.L / 2 - 0.25; spreader.add(sp3);
+  const hk = box(1.2, 0.6, 1.2, mD); hk.position.y = 0.45; spreader.add(hk);
+  spreader.position.z = hookZ;
+  trolley.add(spreader);
+  g.userData = {
+    span, height: H, trolley, spreader, trolleyY: BEAM_TOP,
+    setCable(len) { spreader.position.y = -len; cables.forEach((c) => { c.scale.y = len; c.position.y = -len / 2; }); },
+  };
+  g.userData.setCable(4);
+  return g;
+}
+
+// ---------- texturas de la oficina original ----------
+function woodPlankTexture() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 512; const x = c.getContext('2d');
+  let seed = 31; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 512; i += 16) {
+    const l = 70 + rnd() * 22; x.fillStyle = `rgb(${l + 18},${l},${l - 14})`; x.fillRect(i, 0, 16, 512);
+    for (let k = 0; k < 30; k++) { x.fillStyle = `rgba(30,18,10,${rnd() * 0.15})`; x.fillRect(i + rnd() * 14, rnd() * 512, 1, 20 + rnd() * 80); }
+    x.fillStyle = 'rgba(15,8,4,.55)'; x.fillRect(i + 15, 0, 1.5, 512);
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
+}
+function stinsaSignTexture() {
+  const c = document.createElement('canvas'); c.width = 640; c.height = 320; const x = c.getContext('2d');
+  x.fillStyle = '#f4f4f0'; x.fillRect(0, 0, 640, 320);
+  x.strokeStyle = '#999'; x.lineWidth = 6; x.strokeRect(3, 3, 634, 314);
+  x.fillStyle = '#1d2a55'; x.textAlign = 'center';
+  x.font = '600 30px Arial, sans-serif'; x.fillText('SERVICIOS DE TRÁFICOS', 320, 62); x.fillText('INTERMODALES, S.A.', 320, 102);
+  x.font = '800 92px Arial, sans-serif'; x.fillText('STINSA', 320, 200);
+  x.fillStyle = '#1d2a55'; for (let i = 0; i < 6; i++) { x.fillRect(150 + i * 30, 238, 18, 6); }
+  x.fillRect(380, 236, 90, 5); x.beginPath(); x.moveTo(470, 230); x.lineTo(486, 238); x.lineTo(470, 246); x.fill();
+  x.fillRect(380, 268, 90, 5); x.beginPath(); x.moveTo(380, 262); x.lineTo(364, 270); x.lineTo(380, 278); x.fill();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+function ochreWallTexture() {
+  const c = noiseCanvas(256, [196, 150, 112], 18, 4);
+  const x = c.getContext('2d');
+  let seed = 77; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 30; i++) { x.fillStyle = `rgba(90,60,40,${rnd() * 0.12})`; x.fillRect(rnd() * 256, rnd() * 256, 10 + rnd() * 50, 4 + rnd() * 30); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
