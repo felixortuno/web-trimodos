@@ -40,7 +40,7 @@ const easeIO = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
 
 // Disposición del mundo (eje X = sentido de la marcha)
 const Z_ROAD = 0, Z_RAIL = -8, Z_QUAY = -18, Z_SHIP = -24.5;
-const TRUCK_X0 = 7.6;                // camión aparcado bajo la grúa
+const TRUCK_X0 = 3.6;                // camión aparcado bajo la grúa (plataforma centrada en x = 0)
 const TRAIN_X0 = 150, TRAIN_X1 = 380;
 const SLOT_WAGON = -3.3;             // hueco del contenedor en el vagón (local)
 const TRUCK_STOP = TRAIN_X0 + SLOT_WAGON + 3.6; // el camión para con la plataforma alineada con el vagón
@@ -49,15 +49,18 @@ const SHIP_X0 = TRAIN_X1 + SLOT_WAGON - SHIP_SLOT_X;
 const SHIP_RUN = 150;
 
 export function createWorld(canvas, { logoImg, truckDecal, isMobile }) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isMobile, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !isMobile, alpha: false, powerPreference: 'high-performance' });
   // calidad adaptativa: empieza en media y se ajusta según los FPS reales del equipo
   const DPR = window.devicePixelRatio || 1;
   const LEVELS = [
-    { dpr: Math.min(DPR, 1.5), shadow: 2048, shadows: true },   // alta
-    { dpr: Math.min(DPR, 1.0), shadow: 1024, shadows: true },   // media
-    { dpr: Math.min(DPR, 0.8), shadow: 512, shadows: false },   // baja
+    { dpr: Math.min(DPR, 2), shadow: 2048, shadows: true },     // alta
+    { dpr: Math.min(DPR, 1.5), shadow: 2048, shadows: true },   // media
+    { dpr: 1, shadow: 1024, shadows: true },                    // básica (nunca por debajo de 1: siempre nítido)
+    { dpr: 1, shadow: 1024, shadows: false },                   // mínima
   ];
-  let level = isMobile ? 1 : 0;
+  const qs = new URLSearchParams(location.search);
+  const lockQ = qs.get('q'); const always = qs.has('always'); // parámetros de prueba (no afectan a los visitantes)
+  let level = lockQ != null ? +lockQ : (isMobile ? 2 : 1);
   renderer.setPixelRatio(LEVELS[level].dpr);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   // corrección de color neutra (Khronos PBR Neutral): respeta los colores de marca sin saturarlos
@@ -104,16 +107,17 @@ export function createWorld(canvas, { logoImg, truckDecal, isMobile }) {
   // primera oficina de Vila-real, detrás de la grúa, con su tramo de vía delante
   const office = mergeStatic(makeVilarealOffice()); office.position.set(44, 0, -25); scene.add(office);
   scene.add(makeRails(-80, TRAIN_X0 - 40, Z_RAIL));
-  scene.add(mergeStatic(makeWarehouse(150, -100, 80, 34, 13)));
   scene.add(mergeStatic(makeStack(110, -16, 3, 2, 1)));
   scene.add(mergeStatic(makeStack(220, -16, 4, 2, 2)));
   scene.add(mergeStatic(makeStack(TRAIN_X1 - 50, 14, 5, 3, 3)));
 
   // ---- Grúa pórtico principal (hero) ----
   // grúa pórtico histórica sobre la vía y la carretera, delante de la oficina (el gancho cae sobre la carretera)
-  const GZ = (Z_ROAD + Z_RAIL) / 2 - 0.2;
-  const gantry = makeHistoricGantry({ span: 20, height: 15, depth: 17, hookZ: Z_ROAD - GZ });
-  gantry.position.z = GZ;
+  // la grúa cruza la vía y la carretera (como una grúa pórtico real) y rueda sobre carriles paralelos a la vía
+  const GZ = -4;
+  const gantry = makeHistoricGantry({ span: 20, height: 15, depth: 14 });
+  gantry.rotation.y = Math.PI / 2; gantry.position.set(0, 0, GZ);
+  gantry.userData.spreader.rotation.y = Math.PI / 2;
   mergeStatic(gantry, new Set([gantry.userData.trolley]));
   scene.add(gantry);
   const G = gantry.userData;
@@ -125,12 +129,13 @@ export function createWorld(canvas, { logoImg, truckDecal, isMobile }) {
   craneB.userData.setCable(6);
 
   // ---- Vehículos ----
-  const truck = makeTruck(logoImg); truck.position.set(TRUCK_X0, 0, Z_ROAD); scene.add(truck);
-  const train = makeTrain(); train.position.set(TRAIN_X0, 0, Z_RAIL); scene.add(train);
+  const truck = makeTruck(logoImg); mergeStatic(truck, new Set(truck.userData.wheels)); truck.position.set(TRUCK_X0, 0, Z_ROAD); scene.add(truck);
+  const train = makeTrain(); mergeStatic(train, new Set(train.userData.wheels)); train.position.set(TRAIN_X0, 0, Z_RAIL); scene.add(train);
   const ship = mergeStatic(makeShip()); ship.position.set(SHIP_X0, 0, Z_SHIP); scene.add(ship);
 
   // ---- El contenedor protagonista ----
   const box = makeContainer(logoImg, truckDecal);
+  mergeStatic(box, new Set(box.userData.doors));
   scene.add(box);
   box.visible = false;
 
@@ -140,13 +145,15 @@ export function createWorld(canvas, { logoImg, truckDecal, isMobile }) {
   const tPos = new THREE.Vector3(), tLook = new THREE.Vector3();
   const tmp = new THREE.Vector3();
   let W = 1, H = 1, time = 0, lastTruckX = TRUCK_X0, truckDist = 0, lastTrainX = TRAIN_X0, trainDist = 0;
-  let paused = false, settling = true;
+  let paused = false, settling = true, targetLiftLast = 0, targetShiftLast = 0;
 
   // desplazamiento del encuadre: en el inicio la escena vive en la mitad derecha (el logo, a la izquierda)
-  let shiftNow = window.innerWidth < 900 ? 0 : 0.21;
-  function applyShift(f) {
-    shiftNow = f;
-    if (Math.abs(f) < 1e-4) camera.clearViewOffset(); else camera.setViewOffset(W, H, -f * W, 0, W, H);
+  // encuadre desplazado: en el inicio la escena va a la derecha (logo a la izquierda);
+  // en la ruta, hacia arriba (el panel de textos ocupa la parte inferior)
+  let shiftNow = window.innerWidth < 900 ? 0 : 0.21, liftNow = 0;
+  function applyShift(fx, fy = liftNow) {
+    shiftNow = fx; liftNow = fy;
+    if (Math.abs(fx) < 1e-4 && Math.abs(fy) < 1e-4) camera.clearViewOffset(); else camera.setViewOffset(W, H, -fx * W, -fy * H, W, H);
     camera.updateProjectionMatrix();
   }
 
@@ -174,9 +181,11 @@ export function createWorld(canvas, { logoImg, truckDecal, isMobile }) {
     const TROLLEY_Y = G.trolleyY;
     const DECK_TOP = truck.userData.deckY;
     const lowLen = TROLLEY_Y - (boxOnDeck(DECK_TOP) + CONT.H / 2 + 0.18);
-    let cable, trolleyX;
+    let cable;
     const a = ease(seg(h, 0, 0.22)), c = ease(seg(h, 0.42, 0.56)), d = easeIO(seg(h, 0.56, 0.72)), e = ease(seg(h, 0.72, 0.86)), f = ease(seg(h, 0.88, 1));
-    trolleyX = lerp(-3, 4, d);
+    // el carro cruza de la vía a la carretera: transbordo tren → camión
+    const hookZ = lerp(Z_RAIL, Z_ROAD, d);
+    const trolleyX = -(hookZ - GZ);
     cable = lerp(3, 9.5, a);
     cable = lerp(cable, 4.5, c);
     cable = lerp(cable, lowLen, e);
@@ -271,8 +280,11 @@ export function createWorld(canvas, { logoImg, truckDecal, isMobile }) {
       const sea = ease(seg(q, 0.66, 0.74));
       // marco superior: el panel de contenido ocupa la mitad inferior
       const mz = W < 700 ? 1.5 : 1;
-      tPos.set(bx - 4 - lift * 6, by + 4.5 + lift * 9 + sea * 5, bz + (30 + lift * 16 + sea * 16) * mz);
-      tLook.set(bx + 1, by - 4.5 - sea * 2, bz);
+      // la cámara mira ligeramente hacia abajo: el vehículo queda en el tercio superior y se ve el horizonte industrial detrás
+      // cámara baja y natural: el cielo y el horizonte quedan detrás del vehículo, como en una foto real
+      // vehículo en el tercio superior (el panel de textos ocupa la parte baja) y horizonte visible detrás
+      tPos.set(bx - 4 - lift * 5, by + 2 + lift * 3 + sea * 2, bz + (30 + lift * 9 + sea * 12) * mz);
+      tLook.set(bx + 1, by - 3.6 + lift * 0.5 - sea * 0.6, bz);
       // al arrancar la ruta: vista de tres cuartos trasera para ver el logo de la tractora
       const rear = Math.sin(seg(q, 0.07, 0.22) * Math.PI);
       if (rear > 0) {
@@ -307,11 +319,13 @@ export function createWorld(canvas, { logoImg, truckDecal, isMobile }) {
     camPos.lerp(tPos, damp); camLook.lerp(tLook, damp);
     // encuadre: escena a la derecha mientras está el logo; se recentra al pasar a la ruta
     const targetShift = W < 900 ? 0 : 0.21 * (1 - ease(seg(h, 0.6, 0.97)));
-    const ns = shiftNow + (targetShift - shiftNow) * damp;
-    if (Math.abs(ns - shiftNow) > 1e-5) applyShift(ns);
+    const targetLift = 0; // sin desplazamiento vertical: el encuadre se resuelve con la posición de la cámara
+    const ns = shiftNow + (targetShift - shiftNow) * damp, nl = liftNow + (targetLift - liftNow) * damp;
+    if (Math.abs(ns - shiftNow) > 1e-5 || Math.abs(nl - liftNow) > 1e-5) applyShift(ns, nl);
+    targetLiftLast = targetLift; targetShiftLast = targetShift;
     sky.position.copy(camPos);
     camera.position.copy(camPos); camera.lookAt(camLook);
-    settling = camPos.distanceTo(tPos) > 0.03 || camLook.distanceTo(tLook) > 0.03;
+    settling = camPos.distanceTo(tPos) > 0.03 || camLook.distanceTo(tLook) > 0.03 || Math.abs(liftNow - targetLiftLast) > 0.002 || Math.abs(shiftNow - targetShiftLast) > 0.002;
 
     sun.position.set(camLook.x - 38, 34, camLook.z + 30);
     sun.target.position.set(camLook.x, 0, camLook.z);
@@ -321,7 +335,7 @@ export function createWorld(canvas, { logoImg, truckDecal, isMobile }) {
   }
 
   // FPS reales → baja la calidad si el equipo va justo
-  let acc = 0, frames = 0, idle = 0, lastKey = '';
+  let acc = 0, frames = 0, idle = 0, lastKey = '', warm = 0, lowStreak = 0, highStreak = 0;
   function setLevel(l) {
     level = l; const L = LEVELS[l];
     renderer.setPixelRatio(L.dpr); renderer.setSize(W, H, false);
@@ -335,14 +349,17 @@ export function createWorld(canvas, { logoImg, truckDecal, isMobile }) {
     // solo redibuja si hay scroll o la cámara aún se está moviendo
     const key = state.hero.toFixed(4) + state.ruta.toFixed(4) + state.portal.toFixed(4) + W + 'x' + H;
     if (key !== lastKey) { lastKey = key; idle = 0; } else idle += dt;
-    if (idle > 1.2 && !settling) return;
+    if (idle > 1.2 && !settling && !always) return;
     update(Math.min(dt, 0.05));
     renderer.render(scene, camera);
-    acc += dt; frames++;
-    if (acc > 1.5) {
+    acc += dt; frames++; warm += dt;
+    // se ignoran los primeros segundos (el navegador compila los gráficos) y se mide sobre ventanas de 2 s
+    if (lockQ == null && warm > 3 && acc > 2) {
       const fps = frames / acc; acc = 0; frames = 0;
-      if (fps < 40 && level < LEVELS.length - 1) setLevel(level + 1);
-    }
+      if (fps < 45 && level < LEVELS.length - 1) { lowStreak++; if (lowStreak >= 2) { setLevel(level + 1); lowStreak = 0; } }
+      else if (fps > 58 && level > 0) { highStreak++; if (highStreak >= 3) { setLevel(level - 1); highStreak = 0; } }
+      else { lowStreak = 0; highStreak = 0; }
+    } else if (warm <= 3) { acc = 0; frames = 0; }
   }
 
   return {

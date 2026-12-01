@@ -119,58 +119,41 @@ async function boot() {
 }
 
 let last = performance.now();
-function loop(now) {
-  const dt = (now - last) / 1000; last = now;
-  lenis.raf(now);
-  const vh = innerHeight;
+let lastKey = '';
+const heroSticky = sections.hero.querySelector('.sticky');
+const heroFade = [...document.querySelectorAll('.hero-claim, .hero-meta, .hero-kicker')];
+const panel = track.parentElement;
+const darkZones = [...document.querySelectorAll('.dark, .tray, .foot')];
+const cardsN = track.children.length;
+let pH = 0, pR = 0, pP = 0;
 
-  const pH = prog(sections.hero), pR = prog(sections.ruta), pP = prog(sections.portal);
+function updateDom() {
+  pH = prog(sections.hero); pR = prog(sections.ruta); pP = prog(sections.portal);
 
-  // ---------- HERO: la I sigue al gancho ----------
-  const lr = heroLogo.getBoundingClientRect();
-  const ix = lr.left + lr.width * I_CX, iy = lr.top + lr.height * I_CY;
-  if (world && world.state.heroI.ready) {
-    const hook = world.state.heroI;
-    const pull = clamp((pH - 0.16) / 0.2);             // el símbolo vuela hacia el gancho
-    const k = pull * pull * (3 - 2 * pull);
-    const dx = (hook.x - ix) * k, dy = (hook.y + lr.height * 0.25 - iy) * k;
-    const fade = 1 - clamp((pH - 0.32) / 0.08);
-    heroIEl.style.transform = `translate(${dx}px, ${dy}px) rotate(${hook.rot * (0.4 + k)}rad) scale(${1 - k * 0.45})`;
-    heroIEl.style.opacity = fade;
-  }
+  // ---------- HERO: el símbolo vuela al gancho ----------
   const outH = clamp((pH - 0.4) / 0.14);
   heroLogo.style.opacity = 1 - outH;
   heroLogo.style.transform = `translateY(${-outH * 40}px)`;
-  sections.hero.querySelector('.sticky').style.setProperty('--veil', String(1 - clamp((pH - 0.42) / 0.22)));
-  document.querySelectorAll('.hero-claim, .hero-meta, .hero-kicker').forEach((el) => { el.style.opacity = 1 - clamp(pH / 0.25); });
+  heroSticky.style.setProperty('--veil', String(1 - clamp((pH - 0.42) / 0.22)));
+  const fadeTxt = String(1 - clamp(pH / 0.25));
+  heroFade.forEach((el) => { el.style.opacity = fadeTxt; });
 
   // ---------- RUTA: pista horizontal ----------
   const tw = track.scrollWidth - innerWidth;
   const tp = clamp((pR - 0.02) / 0.94);
   track.style.transform = `translate3d(${-tp * tw}px,0,0)`;
-  track.parentElement.style.setProperty('--dash', `${-pR * 4000}px`);
-  const cards = track.children.length;
-  odo.textContent = `${String(Math.min(cards, 1 + Math.floor(tp * cards * 0.999))).padStart(2, '0')} / ${String(cards).padStart(2, '0')}`;
-  const panel = track.parentElement;
+  panel.style.setProperty('--dash', `${-pR * 4000}px`);
+  odo.textContent = `${String(Math.min(cardsN, 1 + Math.floor(tp * cardsN * 0.999))).padStart(2, '0')} / ${String(cardsN).padStart(2, '0')}`;
   panel.style.transform = `translateY(${(1 - clamp(pR / 0.04)) * 100}%)`;
-  if (world) modes.forEach((m) => m.classList.toggle('on', +m.dataset.mode === world.state.mode && pR > 0 && pR < 1));
 
   // ---------- PORTAL ----------
-  const bo = clamp((pP - 0.62) / 0.16);
-  blackout.style.opacity = bo;
   const pt = clamp((pP - 0.74) / 0.12);
   portalT.style.opacity = pt;
   portalT.style.transform = `translateY(${(1 - pt) * 30}px)`;
-
-  // ---------- Render 3D solo mientras se ve ----------
   const glVisible = sections.portal.getBoundingClientRect().bottom > 0;
-  if (world) {
-    world.state.hero = pH; world.state.ruta = pR; world.state.portal = pP;
-    world.setPaused(!glVisible);
-    canvas.style.visibility = glVisible ? 'visible' : 'hidden';
-    world.render(dt);
-  }
-  if (!glVisible) blackout.style.opacity = 0;
+  blackout.style.opacity = glVisible ? clamp((pP - 0.62) / 0.16) : 0;
+  canvas.style.visibility = glVisible ? 'visible' : 'hidden';
+  if (world) world.setPaused(!glVisible);
 
   // ---------- TRAYECTORIA ----------
   const pT = prog(sections.tray);
@@ -181,16 +164,41 @@ function loop(now) {
   if (lastOn) lastOn.classList.add('last');
   const n = trayImgs.length;
   trayImgs.forEach((img, i) => {
-    const center = i / (n - 1);
-    img.style.opacity = clamp(1 - Math.abs(pT - center) * (n - 1));
-    img.style.transform = `scale(${1.08 - 0.08 * clamp(1 - Math.abs(pT - center) * (n - 1))})`;
+    const w = clamp(1 - Math.abs(pT - i / (n - 1)) * (n - 1));
+    img.style.opacity = w;
+    img.style.transform = `scale(${1.08 - 0.08 * w})`;
   });
 
   // ---------- NAV ----------
-  nav.classList.toggle('solid', scrollY > 40 && (pH >= 1 || pH === 0 && scrollY > vh));
-  const probe = document.elementsFromPoint(innerWidth / 2, 40).find((el) => el.closest && el.closest('.dark, .tray, .foot'));
-  nav.classList.toggle('on-dark', !!probe || (pP > 0.6 && pP < 1));
+  nav.classList.toggle('solid', scrollY > 40 && (pH >= 1 || (pH === 0 && scrollY > innerHeight)));
+  const onDark = darkZones.some((el) => { const r = el.getBoundingClientRect(); return r.top <= 40 && r.bottom >= 40; });
+  nav.classList.toggle('on-dark', onDark || (pP > 0.6 && pP < 1));
+}
 
+function loop(now) {
+  const dt = (now - last) / 1000; last = now;
+  lenis.raf(now);
+  // el DOM solo se toca cuando cambia el scroll o el tamaño de la ventana
+  const key = Math.round(scrollY * 4) + ':' + innerWidth + 'x' + innerHeight;
+  if (key !== lastKey) { lastKey = key; updateDom(); }
+
+  if (world) {
+    world.state.hero = pH; world.state.ruta = pR; world.state.portal = pP;
+    world.render(dt);
+    // el símbolo sigue al gancho (posición proyectada desde la escena)
+    if (world.state.heroI.ready && pH > 0.1 && pH < 0.45) {
+      const lr = heroLogo.getBoundingClientRect();
+      const ix = lr.left + lr.width * I_CX, iy = lr.top + lr.height * I_CY;
+      const hook = world.state.heroI;
+      const pull = clamp((pH - 0.16) / 0.2);
+      const k = pull * pull * (3 - 2 * pull);
+      const dx = (hook.x - ix) * k, dy = (hook.y + lr.height * 0.25 - iy) * k;
+      heroIEl.style.transform = `translate(${dx}px, ${dy}px) rotate(${hook.rot * (0.4 + k)}rad) scale(${1 - k * 0.45})`;
+      heroIEl.style.opacity = 1 - clamp((pH - 0.32) / 0.08);
+    } else if (pH <= 0.1) { heroIEl.style.transform = ''; heroIEl.style.opacity = 1; }
+    else if (pH >= 0.45) heroIEl.style.opacity = 0;
+  }
+  if (world) modes.forEach((m) => m.classList.toggle('on', +m.dataset.mode === world.state.mode && pR > 0 && pR < 1));
   requestAnimationFrame(loop);
 }
 

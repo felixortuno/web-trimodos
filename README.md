@@ -56,3 +56,9 @@ Los textos se basan en `contexto-grupo-trimodos.md` (ficha del proyecto, 20/10/2
 - [ ] Córdoba: aparece junto a los 37.000 m² en la historia de 2019, pero no en la lista de instalaciones. No está en el mapa.
 - [ ] Ayudas UE: confirmar el texto del aviso y añadir los logos oficiales de financiación.
 - [ ] ¿Se incluye Cubax en esta web?
+
+## Parámetros de prueba
+
+- `?q=0` … `?q=3`: fija el nivel de calidad (0 = máxima, 3 = mínima) en lugar del ajuste automático.
+- `?always`: dibuja continuamente (por defecto, la escena deja de dibujarse cuando no hay scroll para ahorrar batería).
+- En la consola del navegador, `__gt.info()` muestra el nivel de calidad elegido y el número de piezas dibujadas.

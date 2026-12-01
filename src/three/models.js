@@ -512,22 +512,6 @@ export function makeVilarealOffice() {
   for (let i = 0; i < 3; i++) { const step = box(0.5, 0.25, 2.6, mat(0xb8b2a6)); step.position.set(-L / 2 - AW - 0.3 - i * 0.45, 0.8 - 0.12 - i * 0.25, 0.2); g.add(step); }
   const green = box(0.08, 1.0, 0.8, mat(0x1f6a46)); green.position.set(-L / 2 - AW - 0.06, 0.8 + 2.3, 2.6); g.add(green);
 
-  // edificio antiguo de la estación: dos alturas, ocre, tejado plano con cornisa y vanos en arco
-  const ow = ochreWallTexture(); ow.repeat.set(3, 2);
-  const ochreM = new THREE.MeshStandardMaterial({ map: ow, roughness: 0.95 });
-  const SW = 14, SH = 8.6, SD = 11;
-  const sx0 = -L / 2 - AW - SW / 2 - 2.5, sz0 = -11;
-  const station = box(SW, SH, SD, ochreM); station.position.set(sx0, SH / 2, sz0); g.add(station);
-  const cornice = box(SW + 0.6, 0.5, SD + 0.6, mat(0xcbb08f)); cornice.position.set(sx0, SH + 0.05, sz0); g.add(cornice);
-  const parapet = box(SW + 0.2, 0.7, SD + 0.2, ochreM); parapet.position.set(sx0, SH + 0.6, sz0); g.add(parapet);
-  const arch = new THREE.Shape(); arch.moveTo(-0.7, 0); arch.lineTo(0.7, 0); arch.lineTo(0.7, 1.6); arch.absarc(0, 1.6, 0.7, 0, Math.PI, false); arch.lineTo(-0.7, 0);
-  const archGeo = new THREE.ShapeGeometry(arch);
-  const archM = new THREE.MeshStandardMaterial({ color: 0x3a3532, roughness: 0.6, side: THREE.DoubleSide });
-  for (const fy of [1.0, 5.0]) for (let i = 0; i < 4; i++) {
-    const a = new THREE.Mesh(archGeo, archM); a.position.set(sx0 - SW / 2 + 2 + i * 3.3, fy, sz0 + SD / 2 + 0.02); g.add(a);
-  }
-  const balcony = box(4.2, 0.18, 0.9, mat(0xcbb08f)); balcony.position.set(sx0 + 2, 4.7, sz0 + SD / 2 + 0.45); g.add(balcony);
-
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   return g;
 }
@@ -660,7 +644,7 @@ export function makeHistoricGantry({ span = 20, height = 15, depth = 16, hookZ =
     g.add(beamBetween(new THREE.Vector3(x, 1.2, depth / 2 - 0.6), new THREE.Vector3(x, H * 0.62, -0.2), 0.3, mY));
     const head = box(1.4, 1.2, topD + 1.6, mY); head.position.set(x, H + 0.2, 0); g.add(head);
     // carril en el suelo
-    const rail = box(0.25, 0.18, depth + 6, mat(0x8f949a, { metalness: 0.8, roughness: 0.3 })); rail.position.set(x, 0.09, 0); g.add(rail);
+    const rail = box(0.25, 0.18, 70, mat(0x8f949a, { metalness: 0.8, roughness: 0.3 })); rail.position.set(x, 0.09, 0); g.add(rail);
   }
   // vigas principales
   for (const sz of [-1, 1]) {
